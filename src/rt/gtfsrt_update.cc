@@ -16,6 +16,7 @@
 #include "nigiri/rt/frun.h"
 #include "nigiri/rt/gtfsrt_alert.h"
 #include "nigiri/rt/gtfsrt_resolve_run.h"
+#include "nigiri/rt/gtfsrt_vehicle.h"
 #include "nigiri/rt/run.h"
 #include "nigiri/types.h"
 
@@ -98,6 +99,10 @@ std::ostream& operator<<(std::ostream& out, statistics const& s) {
   print_if_no_empty("trip_resolve_error", s.trip_resolve_error_, true);
   print_if_no_empty("unsupported_schedule_relationship",
                     s.unsupported_schedule_relationship_, true);
+  print_if_no_empty("vehicle_amenities_parsed", s.vehicle_amenities_parsed_,
+                    true);
+  print_if_no_empty("vehicle_amenities_parse_error",
+                    s.vehicle_amenities_parse_error_, true);
 
   return out;
 }
@@ -579,6 +584,7 @@ void handle_vehicle_position(timetable const& tt,
                              date::sys_days const today,
                              date::sys_seconds const message_time,
                              std::shared_ptr<opentelemetry::trace::Span>& span,
+                             gtfsrt_options const& opt,
                              statistics& stats) {
 
   try {
@@ -627,6 +633,10 @@ void handle_vehicle_position(timetable const& tt,
           entity.id());
       ++stats.vehicle_position_position_not_at_stop_;
       return;
+    }
+
+    if (vp.has_vehicle()) {
+      apply_vehicle_descriptor(rtt, r.rt_, vp.vehicle(), opt, stats);
     }
 
     // get remaining stops
@@ -704,7 +714,7 @@ statistics gtfsrt_update_msg(timetable const& tt,
                              source_idx_t const src,
                              std::string_view tag,
                              gtfsrt::FeedMessage const& msg,
-                             bool const use_vehicle_position) {
+                             gtfsrt_options const& opt) {
   auto span = get_otel_tracer()->StartSpan("gtfsrt_update_msg", {{"tag", tag}});
   auto scope = opentelemetry::trace::Scope{span};
 
@@ -743,7 +753,7 @@ statistics gtfsrt_update_msg(timetable const& tt,
       continue;
     }
 
-    if (use_vehicle_position) {
+    if (opt.use_vehicle_position_) {
       ++stats.total_vehicles_;
       if (!entity.has_vehicle()) {
         log(log_lvl::debug, "rt.gtfs.unsupported",
@@ -767,7 +777,7 @@ statistics gtfsrt_update_msg(timetable const& tt,
         ++stats.vehicle_position_trip_without_trip_id_;
       } else {
         handle_vehicle_position(tt, rtt, src, tag, entity, today, message_time,
-                                span, stats);
+                                span, opt, stats);
       }
       continue;
     }
@@ -833,6 +843,30 @@ statistics gtfsrt_update_msg(timetable const& tt,
                                      .trip_id()}
               : std::string_view{};
 
+      auto const& tu = entity.trip_update();
+      // Vehicle data applies whenever the run has an RT transport, also if
+      // the update itself fails or the trip is canceled.
+      auto const apply_vehicle = [&](run const& r) {
+        if (r.is_rt() && tu.has_vehicle()) {
+          apply_vehicle_descriptor(rtt, r.rt_, tu.vehicle(), opt, stats);
+        }
+      };
+      auto const apply_update = [&](trip_idx_t const trip, run& r) {
+        auto success = false;
+        try {
+          success = update_run(src, tt, rtt, trip, r, tu);
+        } catch (...) {
+          apply_vehicle(r);
+          throw;
+        }
+        apply_vehicle(r);
+        if (success) {
+          ++stats.total_entities_success_;
+        } else {
+          ++stats.total_entities_fail_;
+        }
+      };
+
       auto is_resolved_static = false;
       resolve_static(today, tt, src, td, [&](run r, trip_idx_t const trip) {
         is_resolved_static = true;
@@ -841,13 +875,10 @@ statistics gtfsrt_update_msg(timetable const& tt,
 
         if (sr == gtfsrt::TripDescriptor_ScheduleRelationship_CANCELED) {
           rtt.cancel_run(r);
+          apply_vehicle(r);
           ++stats.total_entities_success_;
         } else if (!added) {
-          if (update_run(src, tt, rtt, trip, r, entity.trip_update())) {
-            ++stats.total_entities_success_;
-          } else {
-            ++stats.total_entities_fail_;
-          }
+          apply_update(trip, r);
         }
 
         return utl::continue_t::kContinue;
@@ -858,12 +889,7 @@ statistics gtfsrt_update_msg(timetable const& tt,
                     "NEW/ADDED trip is required to have a new trip_id");
         auto r = rt::run{};
         resolve_rt(rtt, r, trip_id.empty() ? td.trip_id() : trip_id, src);
-        if (update_run(src, tt, rtt, trip_idx_t::invalid(), r,
-                       entity.trip_update())) {
-          ++stats.total_entities_success_;
-        } else {
-          ++stats.total_entities_fail_;
-        }
+        apply_update(trip_idx_t::invalid(), r);
         continue;
       }
 
@@ -907,7 +933,7 @@ statistics gtfsrt_update_buf(timetable const& tt,
                              std::string_view tag,
                              std::string_view protobuf,
                              gtfsrt::FeedMessage& msg,
-                             bool const use_vehicle_position) {
+                             gtfsrt_options const& opt) {
   msg.Clear();
 
   auto const success =
@@ -919,7 +945,7 @@ statistics gtfsrt_update_buf(timetable const& tt,
     return {.parser_error_ = true};
   }
 
-  return gtfsrt_update_msg(tt, rtt, src, tag, msg, use_vehicle_position);
+  return gtfsrt_update_msg(tt, rtt, src, tag, msg, opt);
 }
 
 statistics gtfsrt_update_buf(timetable const& tt,
@@ -927,10 +953,9 @@ statistics gtfsrt_update_buf(timetable const& tt,
                              source_idx_t const src,
                              std::string_view tag,
                              std::string_view protobuf,
-                             bool const use_vehicle_position) {
+                             gtfsrt_options const& opt) {
   auto msg = gtfsrt::FeedMessage{};
-  return gtfsrt_update_buf(tt, rtt, src, tag, protobuf, msg,
-                           use_vehicle_position);
+  return gtfsrt_update_buf(tt, rtt, src, tag, protobuf, msg, opt);
 }
 
 }  // namespace nigiri::rt

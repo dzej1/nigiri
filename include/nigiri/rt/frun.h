@@ -7,6 +7,7 @@
 
 #include "nigiri/common/interval.h"
 #include "nigiri/rt/run.h"
+#include "nigiri/rt/vehicle_amenities.h"
 #include "nigiri/stop.h"
 #include "nigiri/timetable.h"
 #include "nigiri/types.h"
@@ -180,6 +181,10 @@ struct frun : public run {
   // operator[]): boarding with a bike at the first stop, alighting at the
   // last stop and bikes allowed on every section in between.
   bool bikes_allowed(interval<stop_idx_t> stops) const;
+
+  // Real-time vehicle data; unknown / empty without real-time data.
+  vehicle_amenities get_vehicle_amenities() const;
+  std::string_view get_vehicle_label() const;
 
   void for_each_trip(
       std::function<void(trip_idx_t const, interval<stop_idx_t> const)> const&)

@@ -1,0 +1,28 @@
+// OVapi GTFS-realtime extension (extension id 1003 in the GTFS-realtime
+// extension registry, https://gtfs.org/documentation/realtime/proto/).
+//
+// Source: https://gtfs.ovapi.nl/nl/gtfs-realtime-OVapi.proto (OVapi.nl),
+// licensed under the Creative Commons Attribution 3.0 License like
+// gtfs-realtime.proto, on which it builds.
+//
+// Only the VehicleDescriptor extension is kept: it is the part used here
+// (some feeds publish amenities in its vehicle_type field). Unknown
+// extensions of other messages are still parsed and kept as unknown fields.
+// Field numbers and types are unchanged from upstream.
+
+syntax = "proto2";
+
+import "gtfs-realtime.proto";
+
+option java_package = "com.google.transit.realtime";
+package transit_realtime;
+
+message OVapiVehicleDescriptor {
+  optional bool wheelchair_accessible = 1;
+  optional string vehicle_type = 2;
+  optional string vehicle_headsign = 3;
+}
+
+extend VehicleDescriptor {
+  optional OVapiVehicleDescriptor ovapi_vehicle_descriptor = 1003;
+}
