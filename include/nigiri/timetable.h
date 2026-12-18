@@ -179,7 +179,8 @@ struct timetable {
   route_idx_t register_route(
       basic_string<stop::value_type> const& stop_seq,
       basic_string<clasz> const& clasz_sections,
-      std::array<bitvec, route_flag::kNumRouteFlags> const& flags_per_section);
+      std::array<bitvec, route_flag::kNumRouteFlags> const& flags_per_section,
+      bike_stop_rules_view_t bike_stop_rules = {});
   void finish_route();
 
   provider_idx_t get_provider_idx(std::string_view id, source_idx_t) const;
@@ -323,6 +324,15 @@ struct timetable {
            route_flags_[f][to_idx(r) * 2U + 1U];
   }
 
+  // Per-stop bike rule (kBikeBoardAllowed / kBikeAlightAllowed) at stop i of
+  // route r. Without per-stop rules, only the route's sections apply (true).
+  bool bike_stop_rule(route_idx_t const r,
+                      stop_idx_t const i,
+                      std::uint8_t const rule) const {
+    auto const rules = route_bike_stop_rules_[r];
+    return rules.empty() || (rules[i] & rule) != 0U;
+  }
+
   // Schedule range.
   interval<date::sys_days> date_range_;
 
@@ -407,6 +417,13 @@ struct timetable {
   // is set to "flag along parts of the route"
   std::array<vecvec<route_idx_t, bool>, route_flag::kNumRouteFlags>
       route_flags_per_section_;
+
+  // Route -> per stop: kBikeBoardAllowed | kBikeAlightAllowed
+  // Empty for routes where the sections in route_flags_*[kBikesAllowed] alone
+  // decide (board at i if section i allows bikes, alight if section i-1 does).
+  // For routes with per-stop rules, route_flags_per_section_[kBikesAllowed]
+  // is always filled.
+  vecvec<route_idx_t, std::uint8_t> route_bike_stop_rules_;
 
   // Location -> list of routes
   vecvec<location_idx_t, route_idx_t> location_routes_;

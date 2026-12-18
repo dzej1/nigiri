@@ -121,7 +121,8 @@ bitfield_idx_t timetable::register_bitfield(bitfield const& b) {
 route_idx_t timetable::register_route(
     basic_string<stop::value_type> const& stop_seq,
     basic_string<clasz> const& clasz_sections,
-    std::array<bitvec, route_flag::kNumRouteFlags> const& flags_per_section) {
+    std::array<bitvec, route_flag::kNumRouteFlags> const& flags_per_section,
+    bike_stop_rules_view_t bike_stop_rules) {
   assert(stop_seq.size() > 1U);
   assert(!clasz_sections.empty());
 
@@ -145,16 +146,27 @@ route_idx_t timetable::register_route(
     route_flags_[f].set(idx * 2 + 1, flag_set_on_some_sections);
 
     route_flags_per_section_[f].resize(idx + 1);
-    if (flag_set_on_some_sections && !flag_set_on_all_sections) {
+    auto const has_stop_rules = f == kBikesAllowed && !bike_stop_rules.empty();
+    if (flag_set_on_some_sections &&
+        (!flag_set_on_all_sections || has_stop_rules)) {
       auto bucket = route_flags_per_section_[f][route_idx_t{idx}];
-      for (auto i = 0U; i < flags_per_section[f].size(); ++i) {
-        bucket.push_back(flags_per_section[f][i]);
+      // A single trip without sections has one entry for the whole route.
+      auto const n_sections = sections == 1U ? stop_seq.size() - 1U : sections;
+      for (auto i = 0U; i != n_sections; ++i) {
+        bucket.push_back(flags_per_section[f][sections == 1U ? 0U : i]);
       }
     }
   };
 
+  assert(bike_stop_rules.empty() || bike_stop_rules.size() == stop_seq.size());
   for (auto f = 0; f < kNumRouteFlags; ++f) {
     apply_filter(static_cast<route_flag>(f));
+  }
+
+  if (route_flags_[kBikesAllowed].test(idx * 2U + 1U)) {
+    route_bike_stop_rules_.emplace_back(bike_stop_rules);
+  } else {
+    route_bike_stop_rules_.add_back_sized(0U);
   }
 
   return route_idx_t{idx};

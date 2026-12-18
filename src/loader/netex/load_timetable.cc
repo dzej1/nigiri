@@ -1759,7 +1759,7 @@ void load_timetable(loader_config const& config,
       apply_flag_seq(static_cast<route_flag>(f), s.trips_);
     }
     auto const it = route_services.find(
-        gtfs::route_key_ptr_t{c, &s.stop_seq_, flags_seq_ptr_cache});
+        gtfs::route_key_ptr_t{c, &s.stop_seq_, flags_seq_ptr_cache, nullptr});
     if (it != end(route_services)) {
       for (auto& route : it->second) {
         auto const idx = get_index(route, s);
@@ -1775,7 +1775,7 @@ void load_timetable(loader_config const& config,
         flags[f] = *flags_seq_ptr_cache[f];
       }
       route_services.emplace(
-          gtfs::route_key_t{c, s.stop_seq_, std::move(flags)},
+          gtfs::route_key_t{c, s.stop_seq_, std::move(flags), {}},
           std::vector<std::vector<utc_trip>>{{s}});
     }
   };

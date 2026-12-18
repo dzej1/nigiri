@@ -1,5 +1,7 @@
 #include "gtest/gtest.h"
 
+#include <sstream>
+
 #include "nigiri/loader/gtfs/files.h"
 #include "nigiri/loader/gtfs/stop_time.h"
 #include "nigiri/loader/import_context.h"
@@ -303,6 +305,60 @@ TEST(gtfs, read_stop_times_example_data) {
   EXPECT_TRUE(trip_data.data_[awd1_it->second].distance_traveled_.empty());
 
   read_frequencies(trip_data, files.get_file(kFrequenciesFile).data());
+}
+
+TEST(gtfs, resolve_stop_bikes_allowed) {
+  auto const resolve = [](std::vector<std::uint8_t> const& values,
+                          bool const trip_flag) {
+    auto t = trip{route_id_idx_t::invalid(),
+                  nullptr,
+                  nullptr,
+                  "T",
+                  translation_idx_t::invalid(),
+                  translation_idx_t::invalid(),
+                  direction_id_t::invalid(),
+                  shape_idx_t::invalid(),
+                  {trip_flag, false, false, true},
+                  "",
+                  false};
+    t.stop_seq_.resize(
+        values.size(),
+        stop{location_idx_t{0U}, true, true, true, true}.value());
+    t.stop_bikes_allowed_ = values;
+    resolve_stop_bikes_allowed(t);
+    EXPECT_TRUE(t.stop_bikes_allowed_.empty());
+    auto ss = std::stringstream{};
+    ss << t.flags_[kBikesAllowed] << " |";
+    for (auto const x : t.bike_sections_) {
+      ss << " " << x;
+    }
+    ss << " |";
+    for (auto const x : t.bike_stop_rules_) {
+      ss << " " << static_cast<int>(x);
+    }
+    return ss.str();
+  };
+
+  // no values / uniform -> trip flag only
+  EXPECT_EQ("1 | |", resolve({}, true));
+  EXPECT_EQ("1 | |", resolve({1, 1, 1}, false));
+  EXPECT_EQ("0 | |", resolve({2, 2, 2}, true));
+  EXPECT_EQ("1 | |", resolve({0, 0, 0}, true));
+  EXPECT_EQ("0 | |", resolve({0, 0, 1}, false));  // last value: no section
+
+  // sections only (rules follow from the sections)
+  EXPECT_EQ("0 | 0 0 1 |", resolve({2, 2, 1, 1}, false));
+  EXPECT_EQ("0 | 1 1 0 |", resolve({1, 1, 2, 2}, false));
+  EXPECT_EQ("1 | 1 0 1 |", resolve({0, 2, 0, 0}, true));
+
+  // board (1) / alight (2) rules per stop
+  EXPECT_EQ("1 | | 1 0 0 2", resolve({1, 3, 3, 1}, false));
+  EXPECT_EQ("1 | | 1 1 2 2", resolve({1, 4, 5, 1}, false));
+  EXPECT_EQ("1 | | 1 1 2 2", resolve({0, 4, 5, 0}, true));
+  EXPECT_EQ("0 | 0 1 1 | 0 1 0 2", resolve({2, 4, 3, 1}, false));
+
+  // values > 5 = no information
+  EXPECT_EQ("1 | |", resolve({9, 9}, true));
 }
 
 }  // namespace nigiri::loader::gtfs

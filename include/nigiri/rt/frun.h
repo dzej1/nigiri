@@ -70,6 +70,14 @@ struct run_stop {
 
   bool is_flag_set(route_flag, event_type) const;
 
+  // Per-stop bike rule (kBikeBoardAllowed / kBikeAlightAllowed) at this stop,
+  // true if the run has no per-stop bike rules. Does not check the sections.
+  bool bike_stop_rule(std::uint8_t rule) const;
+
+  // Boarding (kDep) / alighting (kArr) with a bike here:
+  // is_flag_set(kBikesAllowed, ev_type) and the per-stop rule.
+  bool bikes_allowed(event_type) const;
+
   route_color get_route_color(event_type) const;
 
   std::optional<date::sys_days> looped_calendar_since(event_type) const;

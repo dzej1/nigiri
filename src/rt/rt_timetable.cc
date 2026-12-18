@@ -138,11 +138,18 @@ rt_transport_idx_t rt_timetable::add_rt_transport(
     for (auto i = 0U; i < kNumRouteFlags; ++i) {
       rt_flags_per_section_[i].emplace_back(tt.route_flags_per_section_[i][r]);
     }
+    rt_bike_stop_rules_.emplace_back(tt.route_bike_stop_rules_[r]);
   } else {
     for (auto i = 0U; i < kNumRouteFlags; ++i) {
       rt_flags_per_section_[i].emplace_back(
           std::vector<bool>{flags_defaults[i]});
       rt_transport_flags_[i].set(rt_t_idx * 2 + 1, false);
+    }
+    rt_bike_stop_rules_.add_back_sized(0U);
+    if (r != route_idx_t::invalid() && !tt.route_bike_stop_rules_[r].empty()) {
+      // Changed stop sequence: the per-stop bike rules can't be mapped
+      // -> no bikes (like routes with bikes on some sections only).
+      rt_transport_flags_[kBikesAllowed].set(rt_t_idx * 2, false);
     }
   }
 
@@ -169,6 +176,7 @@ rt_transport_idx_t rt_timetable::add_rt_transport(
   assert(rt_flags_per_section_[kWheelchairAccessible].size() == rt_t_idx + 1U);
   assert(rt_flags_per_section_[kReservationNotRequired].size() ==
          rt_t_idx + 1U);
+  assert(rt_bike_stop_rules_.size() == rt_t_idx + 1U);
 
   return rt_transport_idx_t{rt_t_idx};
 }

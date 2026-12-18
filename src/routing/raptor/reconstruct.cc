@@ -343,7 +343,10 @@ void reconstruct_journey_with_vias(timetable const& tt,
         }
 
         if ((kFwd && !stp.in_allowed(is_wheelchair)) ||
-            (!kFwd && !stp.out_allowed(is_wheelchair))) {
+            (!kFwd && !stp.out_allowed(is_wheelchair)) ||
+            (q.require_bike_transport_ &&
+             !stp.bike_stop_rule(kFwd ? kBikeBoardAllowed
+                                      : kBikeAlightAllowed))) {
           ride_through(l);
           continue;
         }
@@ -516,6 +519,10 @@ void reconstruct_journey_with_vias(timetable const& tt,
               (kFwd && (i == 0U || !stp.out_allowed(is_wheelchair))) ||
               (!kFwd && (i == location_seq.size() - 1 ||
                          !stp.in_allowed(is_wheelchair))) ||
+              (q.require_bike_transport_ &&
+               !rtt->bike_stop_rule(
+                   rt_t, stop_idx,
+                   kFwd ? kBikeAlightAllowed : kBikeBoardAllowed)) ||
               // Allow earlier arrivals, e.g. if path was blocked
               !is_better_or_eq(
                   fr[stop_idx].time(kFwd ? event_type::kArr : event_type::kDep),
@@ -548,7 +555,11 @@ void reconstruct_journey_with_vias(timetable const& tt,
         if (stp.location_idx() != l ||  //
             (kFwd && (i == 0U || !stp.out_allowed(is_wheelchair))) ||
             (!kFwd && (i == location_seq.size() - 1 ||
-                       !stp.in_allowed(is_wheelchair)))) {
+                       !stp.in_allowed(is_wheelchair))) ||
+            (q.require_bike_transport_ &&
+             !tt.bike_stop_rule(
+                 r, static_cast<stop_idx_t>(i),
+                 kFwd ? kBikeAlightAllowed : kBikeBoardAllowed))) {
           continue;
         }
 

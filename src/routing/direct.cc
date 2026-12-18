@@ -211,6 +211,13 @@ bool sections_violate_constraints(
   if (utl::none_of(flags, [](auto f) { return f; })) {
     return false;
   }
+  if (flags[kBikesAllowed] &&
+      (!fr[static_cast<stop_idx_t>(from_section_idx)].bike_stop_rule(
+           kBikeBoardAllowed) ||
+       !fr[static_cast<stop_idx_t>(to_section_idx)].bike_stop_rule(
+           kBikeAlightAllowed))) {
+    return true;
+  }
   for (auto i = from_section_idx; i != to_section_idx; ++i) {
     auto const section_start = static_cast<stop_idx_t>(i);
     for (auto f = 0U; f < kNumRouteFlags; ++f) {

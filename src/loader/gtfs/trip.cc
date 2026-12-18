@@ -213,6 +213,43 @@ bool trip::has_seated_transfers() const {
   return !seated_in_.empty() || !seated_out_.empty();
 }
 
+void resolve_stop_bikes_allowed(trip& t) {
+  auto const raw = std::move(t.stop_bikes_allowed_);
+  t.stop_bikes_allowed_ = {};
+  t.bike_sections_.clear();
+  t.bike_stop_rules_.clear();
+
+  auto const n = t.stop_seq_.size();
+  if (raw.empty() || n < 2U || raw.size() != n) {
+    return;
+  }
+
+  auto const fallback =
+      static_cast<std::uint8_t>(t.flags_[kBikesAllowed] ? 1U : 2U);
+  auto sections = std::vector<bool>(n - 1U);
+  auto rules = basic_string<std::uint8_t>(n, std::uint8_t{0U});
+  for (auto i = 0U; i != n; ++i) {
+    auto const v = raw[i] == 0U || raw[i] > 5U ? fallback : raw[i];
+    if (i + 1U != n) {
+      sections[i] = v != 2U;
+    }
+    rules[i] = static_cast<std::uint8_t>(
+        (v == 1U || v == 4U ? kBikeBoardAllowed : 0U) |
+        (v == 1U || v == 2U || v == 5U ? kBikeAlightAllowed : 0U));
+  }
+
+  auto const section = [&](std::size_t const i) { return sections[i]; };
+  if (!normalize_bike_stop_rules(section, rules)) {
+    t.bike_stop_rules_ = std::move(rules);
+  }
+
+  if (utl::all_of(sections, [&](bool const x) { return x == sections[0]; })) {
+    t.flags_[kBikesAllowed] = sections[0];
+  } else {
+    t.bike_sections_ = std::move(sections);
+  }
+}
+
 trip_data read_trips(
     source_idx_t const src,
     source_file_idx_t const source_file,

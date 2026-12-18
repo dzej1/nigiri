@@ -486,6 +486,30 @@ bool run_stop::is_flag_set(route_flag const f, event_type const ev_type) const {
   }
 }
 
+bool run_stop::bike_stop_rule(std::uint8_t const rule) const {
+  if (fr_->is_rt() && rtt() != nullptr) {
+    return rtt()->bike_stop_rule(fr_->rt_, stop_idx_, rule);
+  } else {
+    return tt().bike_stop_rule(tt().transport_route_.at(fr_->t_.t_idx_),
+                               stop_idx_, rule);
+  }
+}
+
+bool run_stop::bikes_allowed(event_type const ev_type) const {
+  auto const n_stops =
+      fr_->is_rt() && rtt() != nullptr
+          ? rtt()->rt_transport_location_seq_[fr_->rt_].size()
+          : tt().route_location_seq_[tt().transport_route_[fr_->t_.t_idx_]]
+                .size();
+  if (ev_type == event_type::kArr ? stop_idx_ == 0U
+                                  : stop_idx_ + 1U >= n_stops) {
+    return false;
+  }
+  return is_flag_set(kBikesAllowed, ev_type) &&
+         bike_stop_rule(ev_type == event_type::kDep ? kBikeBoardAllowed
+                                                    : kBikeAlightAllowed);
+}
+
 route_color run_stop::get_route_color(event_type ev_type) const {
   auto const [routes, route_id_idx] = get_route(ev_type);
   return routes == nullptr
