@@ -1,5 +1,9 @@
 #pragma once
 
+#include <algorithm>
+#include <span>
+#include <vector>
+
 #include "nigiri/loader/gtfs/trip.h"
 
 namespace nigiri::loader::gtfs {
@@ -8,16 +12,26 @@ struct route_key_t {
   clasz clasz_;
   stop_seq_t stop_seq_;
   std::array<bitvec, kNumRouteFlags> flags_;
+  std::vector<bike_stop_rule> bike_stop_rules_;  // empty = no per-stop rules
 };
 
 struct route_key_ptr_t {
   clasz clasz_;
   stop_seq_t const* stop_seq_;
   std::array<bitvec const*, kNumRouteFlags> flags_;
+  std::span<bike_stop_rule const> bike_stop_rules_;  // empty = none
 };
 
 struct route_key_hash {
   using is_transparent = void;
+
+  static cista::hash_t hash(cista::hash_t h,
+                            std::span<bike_stop_rule const> rules) {
+    for (auto const r : rules) {
+      h = cista::hash_combine(h, r.in_allowed_, r.out_allowed_);
+    }
+    return h;
+  }
 
   cista::hash_t operator()(route_key_t const& x) const {
     auto h = cista::BASE_HASH;
@@ -28,7 +42,7 @@ struct route_key_hash {
         h = cista::hash_combine(h, cista::hashing<bitvec>{}(f));
       }
     }
-    return h;
+    return hash(h, x.bike_stop_rules_);
   }
 
   cista::hash_t operator()(route_key_ptr_t const& x) const {
@@ -40,7 +54,7 @@ struct route_key_hash {
         h = cista::hash_combine(h, cista::hashing<bitvec>{}(*f));
       }
     }
-    return h;
+    return hash(h, x.bike_stop_rules_);
   }
 };
 
@@ -48,8 +62,8 @@ struct route_key_equals {
   using is_transparent = void;
 
   bool operator()(route_key_t const& a, route_key_t const& b) const {
-    return std::tie(a.clasz_, a.stop_seq_, a.flags_) ==
-           std::tie(b.clasz_, b.stop_seq_, b.flags_);
+    return std::tie(a.clasz_, a.stop_seq_, a.flags_, a.bike_stop_rules_) ==
+           std::tie(b.clasz_, b.stop_seq_, b.flags_, b.bike_stop_rules_);
   }
 
   bool operator()(route_key_ptr_t const& a, route_key_t const& b) const {
@@ -67,7 +81,7 @@ struct route_key_equals {
         return false;
       }
     }
-    return true;
+    return std::ranges::equal(a.bike_stop_rules_, b.bike_stop_rules_);
   }
 };
 

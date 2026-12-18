@@ -96,4 +96,38 @@ struct stop {
 
 static_assert(sizeof(stop) == sizeof(location_idx_t));
 
+// Boarding (in) / alighting (out) with a bike at one stop of a route with
+// per-stop bike rules (timetable::route_bike_stop_rules_). Bike carriage on
+// the sections (route_flags_*[kBikesAllowed]) is checked separately.
+struct bike_stop_rule {
+  template <direction SearchDir>
+  constexpr bool can_start() const {
+    return SearchDir == direction::kForward ? in_allowed_ : out_allowed_;
+  }
+
+  template <direction SearchDir>
+  constexpr bool can_finish() const {
+    return SearchDir == direction::kForward ? out_allowed_ : in_allowed_;
+  }
+
+  friend constexpr bool operator==(bike_stop_rule const&,
+                                   bike_stop_rule const&) = default;
+
+  friend std::ostream& operator<<(std::ostream& out, bike_stop_rule const& r) {
+    return out << "[in=" << r.in_allowed_ << ", out=" << r.out_allowed_
+               << "]";
+  }
+
+  bool in_allowed_{true};
+  bool out_allowed_{true};
+};
+
+// Rule at stop i of a route / rt transport. Without per-stop rules (empty),
+// only the sections decide: boarding and alighting are not restricted.
+template <typename Rules>
+constexpr bike_stop_rule get_bike_stop_rule(Rules const& rules,
+                                            stop_idx_t const i) {
+  return rules.empty() ? bike_stop_rule{} : rules[i];
+}
+
 }  // namespace nigiri

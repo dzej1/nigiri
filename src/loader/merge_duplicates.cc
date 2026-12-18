@@ -353,6 +353,10 @@ void merge_duplicates(timetable& tt,
         return false;
       }
     }
+    if (!std::ranges::equal(tt.route_bike_stop_rules_[a],
+                            tt.route_bike_stop_rules_[b])) {
+      return false;
+    }
 
     auto const sa = tt.route_location_seq_[a];
     auto const sb = tt.route_location_seq_[b];

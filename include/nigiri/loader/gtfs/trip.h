@@ -25,6 +25,16 @@ namespace nigiri::loader::gtfs {
 
 struct trip;
 
+// stop_times.txt `bikes_allowed` (extension used by PID and IDS JMK).
+enum class stop_bikes_allowed : std::uint8_t {
+  kTripValue = 0U,  // empty / 0: trips.txt value (allowed -> 1, else 2)
+  kAllowed = 1U,  // board, alight, stay on board
+  kNotAllowed = 2U,  // no bikes on the next section (may alight here)
+  kStayOnBoard = 3U,  // stay on board only
+  kBoardOrStay = 4U,  // board or stay on board, not alight
+  kAlightOrStay = 5U  // alight or stay on board, not board
+};
+
 using gtfs_trip_idx_t = cista::strong<std::uint32_t, struct _gtfs_trip_idx>;
 
 struct trip_data;
@@ -131,6 +141,16 @@ struct trip {
   std::string ticketing_trip_id_;
   bool ticketing_unavailable_{false};
   std::vector<bool> stop_ticketing_unavailable_;
+
+  // stop_times.txt `bikes_allowed` per stop (see bike_stop_rules.h),
+  // empty if the trip has no value. Cleared by resolve_bike_stop_rules().
+  std::vector<stop_bikes_allowed> stop_bikes_allowed_;
+
+  // Resolved by resolve_bike_stop_rules():
+  // bike carriage per section (stop i -> i+1), empty = flags_[kBikesAllowed]
+  std::vector<bool> bike_sections_;
+  // per-stop rules, empty = implied by the sections
+  std::vector<bike_stop_rule> bike_stop_rules_;
 
   trip_idx_t trip_idx_{trip_idx_t::invalid()};
 };
