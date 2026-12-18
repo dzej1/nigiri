@@ -5,8 +5,11 @@
 #endif
 #include "gtfsrt/gtfs-realtime.pb.h"
 
+#include <functional>
+
 #include "date/date.h"
 
+#include "nigiri/rt/vehicle_amenities.h"
 #include "nigiri/types.h"
 
 namespace nigiri {
@@ -46,7 +49,19 @@ struct statistics {
   int trip_update_without_trip_{0};
   int trip_resolve_error_{0};
   int unsupported_schedule_relationship_{0};
+  int vehicle_amenities_{0};
+  int vehicle_amenities_error_{0};
   date::sys_seconds feed_timestamp_{};
+};
+
+// Reads amenities from a feed-specific extension of the VehicleDescriptor.
+// Returns an empty `vehicle_amenities` if the descriptor contains none.
+using vehicle_amenities_fn = std::function<vehicle_amenities(
+    transit_realtime::VehicleDescriptor const&)>;
+
+struct gtfsrt_options {
+  bool use_vehicle_position_{false};
+  vehicle_amenities_fn parse_vehicle_amenities_{};
 };
 
 statistics gtfsrt_update_msg(timetable const&,
@@ -54,21 +69,21 @@ statistics gtfsrt_update_msg(timetable const&,
                              source_idx_t const,
                              std::string_view tag,
                              transit_realtime::FeedMessage const&,
-                             bool use_vehicle_position = false);
-
-statistics gtfsrt_update_buf(timetable const& tt,
-                             rt_timetable& rtt,
-                             source_idx_t const src,
-                             std::string_view tag,
-                             std::string_view protobuf,
-                             transit_realtime::FeedMessage& msg,
-                             bool use_vehicle_position = false);
+                             gtfsrt_options const& = {});
 
 statistics gtfsrt_update_buf(timetable const&,
                              rt_timetable&,
                              source_idx_t const,
                              std::string_view tag,
                              std::string_view protobuf,
-                             bool use_vehicle_position = false);
+                             transit_realtime::FeedMessage&,
+                             gtfsrt_options const& = {});
+
+statistics gtfsrt_update_buf(timetable const&,
+                             rt_timetable&,
+                             source_idx_t const,
+                             std::string_view tag,
+                             std::string_view protobuf,
+                             gtfsrt_options const& = {});
 
 }  // namespace nigiri::rt
