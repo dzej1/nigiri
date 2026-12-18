@@ -395,6 +395,10 @@ constexpr auto const expected_stats1 = R"(
 
 }  // namespace
 
+auto const kVehiclePositions =
+    nigiri::rt::gtfsrt_options{.use_vehicle_position_ = true};
+
+
 TEST(rt, gtfs_rt_vehicle_position_update) {
 
   // Load static timetable.
@@ -408,10 +412,11 @@ TEST(rt, gtfs_rt_vehicle_position_update) {
   auto const msg = rt::json_to_protobuf(kVehiclePosition);
   auto const msg1 = rt::json_to_protobuf(kVehiclePosition1);
   auto const msg2 = rt::json_to_protobuf(kVehiclePosition2);
-  auto const stats = gtfsrt_update_buf(tt, rtt, source_idx_t{0}, "", msg, true);
+  auto const stats = gtfsrt_update_buf(tt, rtt, source_idx_t{0}, "", msg,
+                                       kVehiclePositions);
   auto const stats1 =
-      gtfsrt_update_buf(tt, rtt, source_idx_t{0}, "", msg1, true);
-  gtfsrt_update_buf(tt, rtt, source_idx_t{0}, "", msg2, true);
+      gtfsrt_update_buf(tt, rtt, source_idx_t{0}, "", msg1, kVehiclePositions);
+  gtfsrt_update_buf(tt, rtt, source_idx_t{0}, "", msg2, kVehiclePositions);
 
   // Print trip.
   transit_realtime::TripDescriptor td;

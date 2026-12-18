@@ -18,6 +18,7 @@
 #include "nigiri/common/interval.h"
 #include "nigiri/rt/run.h"
 #include "nigiri/rt/service_alert.h"
+#include "nigiri/rt/vehicle_amenities.h"
 #include "nigiri/stop.h"
 #include "nigiri/string_store.h"
 #include "nigiri/timetable.h"
@@ -37,6 +38,8 @@ enum class rt_data_state : std::uint8_t {
 constexpr auto const kRtBitfieldFlag = std::uint32_t{0x8000'0000U};
 
 constexpr auto const kRtIntervalBuffer = i32_minutes{1440};
+
+constexpr auto const kMaxVehicleLabelLength = std::size_t{64U};
 
 using change_callback_t =
     std::function<void(transport const transport,
@@ -211,6 +214,28 @@ struct rt_timetable {
                          s.in_allowed());
   }
 
+  // Vehicle serving the RT transport (GTFS-RT VehicleDescriptor).
+  // Each report replaces the previous one (empty = unknown).
+  void set_vehicle_amenities(rt_transport_idx_t const rt_t,
+                             vehicle_amenities const a) {
+    assert(rt_t < rt_transport_vehicle_amenities_.size());
+    rt_transport_vehicle_amenities_[rt_t] = a;
+  }
+
+  vehicle_amenities get_vehicle_amenities(rt_transport_idx_t const rt_t) const {
+    assert(rt_t < rt_transport_vehicle_amenities_.size());
+    return rt_transport_vehicle_amenities_[rt_t];
+  }
+
+  // Stores at most kMaxVehicleLabelLength bytes (cut at a UTF-8 boundary).
+  void set_vehicle_label(rt_transport_idx_t, std::string_view);
+
+  std::string_view get_vehicle_label(rt_transport_idx_t const rt_t) const {
+    assert(rt_t < rt_transport_vehicle_label_.size());
+    return vehicle_labels_.try_get(rt_transport_vehicle_label_[rt_t])
+        .value_or(std::string_view{});
+  }
+
   void set_track(rt_transport_idx_t, stop_idx_t, event_type, std::string_view);
   std::optional<std::string_view> get_track(rt_transport_idx_t,
                                             stop_idx_t,
@@ -356,6 +381,12 @@ struct rt_timetable {
 
   void update_stop_location(rt_transport_idx_t, stop_idx_t, location_idx_t);
 
+  // Overrides flag `f` for the whole RT transport, replacing its per-section
+  // values: the "some sections" bit is cleared, so rt_flags_per_section_ is
+  // not read while the override is active. std::nullopt restores the value
+  // the RT transport had before the first override.
+  void set_flag(route_flag f, rt_transport_idx_t, std::optional<bool>);
+
   bool is_flag_set(route_flag const f, rt_transport_idx_t const r) const {
     return rt_transport_flags_[f][to_idx(r) * 2U] ||
            rt_transport_flags_[f][to_idx(r) * 2U + 1U];
@@ -443,6 +474,16 @@ struct rt_timetable {
   vecvec<rt_transport_idx_t, track_idx_t> rt_transport_track_sequence_;
   string_store<track_idx_t> track_strings_;
 
+  // RT transport -> amenities of the vehicle serving it (unknown by default)
+  vector_map<rt_transport_idx_t, vehicle_amenities>
+      rt_transport_vehicle_amenities_;
+
+  // RT transport -> vehicle label as published by the feed (invalid if
+  // unknown)
+  vector_map<rt_transport_idx_t, vehicle_label_idx_t>
+      rt_transport_vehicle_label_;
+  string_store<vehicle_label_idx_t> vehicle_labels_;
+
   // RT trip index -> display name (empty if not changed)
   vecvec<rt_transport_idx_t, char> rt_transport_trip_short_names_;
   vecvec<rt_transport_idx_t, char> rt_transport_line_;
@@ -463,6 +504,12 @@ struct rt_timetable {
 
   // RT transport -> per-stop bike rules, see timetable::route_bike_stop_rules_
   vecvec<rt_transport_idx_t, std::uint8_t> rt_bike_stop_rules_;
+
+  // RT transport -> flag bits (all sections, some sections) before the
+  // first set_flag override
+  std::array<hash_map<rt_transport_idx_t, std::pair<bool, bool>>,
+             kNumRouteFlags>
+      overridden_flags_;
 
   // Service alerts
   alerts alerts_;

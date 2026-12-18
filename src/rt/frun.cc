@@ -801,6 +801,16 @@ trip_id frun::id() const {
   }
 }
 
+vehicle_amenities frun::get_vehicle_amenities() const {
+  return (rtt_ != nullptr && is_rt()) ? rtt_->get_vehicle_amenities(rt_)
+                                      : vehicle_amenities{};
+}
+
+std::string_view frun::get_vehicle_label() const {
+  return (rtt_ != nullptr && is_rt()) ? rtt_->get_vehicle_label(rt_)
+                                      : std::string_view{};
+}
+
 bool frun::is_cancelled() const {
   if (rtt_ == nullptr) {
     return false;

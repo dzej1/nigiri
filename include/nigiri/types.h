@@ -235,6 +235,8 @@ using rt_merged_trips_idx_t =
 using rt_transport_direction_string_idx_t =
     cista::strong<std::uint32_t, struct _rt_transport_direction_string>;
 using track_idx_t = cista::strong<std::uint32_t, struct _track_idx>;
+using vehicle_label_idx_t =
+    cista::strong<std::uint32_t, struct _vehicle_label_idx>;
 
 using line_id_t = string;
 

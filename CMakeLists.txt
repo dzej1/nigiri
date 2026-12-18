@@ -19,15 +19,21 @@ include(cmake/pkg.cmake)
 add_custom_command(
       OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/gtfsrt/gtfs-realtime.pb.h
       OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/gtfsrt/gtfs-realtime.pb.cc
+      OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/gtfsrt/gtfs-realtime-OVapi.pb.h
+      OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/gtfsrt/gtfs-realtime-OVapi.pb.cc
       COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:protoc>
       --cpp_out=${CMAKE_CURRENT_BINARY_DIR}/generated/gtfsrt
       --proto_path=${CMAKE_CURRENT_SOURCE_DIR}
       ${CMAKE_CURRENT_SOURCE_DIR}/gtfs-realtime.proto
+      ${CMAKE_CURRENT_SOURCE_DIR}/gtfs-realtime-OVapi.proto
       DEPENDS protoc
       DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gtfs-realtime.proto
+      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gtfs-realtime-OVapi.proto
       COMMENT "Generating GTFS RT protocol buffers C++ code"
 )
-add_library(gtfsrt ${CMAKE_CURRENT_BINARY_DIR}/generated/gtfsrt/gtfs-realtime.pb.cc)
+add_library(gtfsrt
+      ${CMAKE_CURRENT_BINARY_DIR}/generated/gtfsrt/gtfs-realtime.pb.cc
+      ${CMAKE_CURRENT_BINARY_DIR}/generated/gtfsrt/gtfs-realtime-OVapi.pb.cc)
 target_compile_features(gtfsrt PUBLIC cxx_std_23)
 target_include_directories(gtfsrt SYSTEM PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(gtfsrt protobuf::libprotobuf)
