@@ -61,10 +61,31 @@ struct device_transport_filters {
     return false;
   }
 
+  // Per-stop bike rules (see timetable::route_bike_stop_rules_).
+  // A route with rules needs the per-section path (see transport_allowed).
+  __device__ __forceinline__ bool has_bike_stop_rules(
+      std::uint32_t const i) const {
+    return !bike_stop_rules_[Key{i}].empty();
+  }
+
+  // rule: kBikeBoardAllowed / kBikeAlightAllowed
+  __device__ __forceinline__ bool bike_stop_rule(
+      unsigned const section_mask,
+      Key const el,
+      stop_idx_t const stop_idx,
+      std::uint8_t const rule) const {
+    if ((section_mask & kBikeSections) == 0U) {
+      return true;
+    }
+    auto const rules = bike_stop_rules_[el];
+    return rules.empty() || (rules[stop_idx] & rule) != 0U;
+  }
+
   device_transport_filter<Key> bike_;
   device_transport_filter<Key> car_;
   device_transport_filter<Key> wheelchair_;
   device_transport_filter<Key> reservation_not_required_;
+  d_vecvec_view<vecvec<Key, std::uint8_t>> bike_stop_rules_;
 };
 
 struct device_rt_timetable {
