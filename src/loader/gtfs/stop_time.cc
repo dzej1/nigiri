@@ -70,6 +70,9 @@ void read_stop_times(trip_data& trips,
 
     // Google Transit ticketing extension
     utl::csv_col<std::uint8_t, UTL_NAME("ticketing_type")> ticketing_type;
+
+    // Extension (e.g. PID, IDS JMK): bike rules per stop, see trip.h
+    utl::csv_col<std::uint8_t, UTL_NAME("bikes_allowed")> bikes_allowed_;
   };
 
   auto line_number = 1U;
@@ -139,6 +142,10 @@ void read_stop_times(trip_data& trips,
       add_distance(*t, *s.distance_);
     }
     t->stop_ticketing_unavailable_.push_back(s.ticketing_type.val() == 1);
+    if (*s.bikes_allowed_ != 0U || !t->stop_bikes_allowed_.empty()) {
+      t->stop_bikes_allowed_.resize(t->seq_numbers_.size(), 0U);
+      t->stop_bikes_allowed_.back() = *s.bikes_allowed_;
+    }
   };
 
   auto last_trip = static_cast<trip*>(nullptr);

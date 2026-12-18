@@ -132,8 +132,55 @@ struct trip {
   bool ticketing_unavailable_{false};
   std::vector<bool> stop_ticketing_unavailable_;
 
+  // stop_times.txt `bikes_allowed` (extension, 0-5) per stop, empty if the
+  // trip has no value. Cleared by resolve_stop_bikes_allowed().
+  std::vector<std::uint8_t> stop_bikes_allowed_;
+
+  // Resolved by resolve_stop_bikes_allowed():
+  // bike carriage per section (stop i -> i+1), empty = flags_[kBikesAllowed]
+  std::vector<bool> bike_sections_;
+  // kBikeBoardAllowed / kBikeAlightAllowed per stop,
+  // empty = follows bike_sections_ (see bike_stop_rules_from_sections)
+  basic_string<std::uint8_t> bike_stop_rules_;
+
   trip_idx_t trip_idx_{trip_idx_t::invalid()};
 };
+
+// Bike rules implied by the sections alone: board at i if section i allows
+// bikes, alight at i if section i-1 does. `section(i)` for i in [0, n-1).
+template <typename SectionFn>
+std::uint8_t bike_stop_rule_from_sections(SectionFn&& section,
+                                          std::size_t const i,
+                                          std::size_t const n) {
+  return static_cast<std::uint8_t>(
+      (i + 1U < n && section(i) ? kBikeBoardAllowed : 0U) |
+      (i != 0U && section(i - 1U) ? kBikeAlightAllowed : 0U));
+}
+
+// Drops what the sections already forbid (boarding into a section without
+// bikes, alighting from one) from `rules`. Returns true if the remaining rules
+// equal the ones implied by the sections (-> no per-stop rules needed).
+template <typename SectionFn>
+bool normalize_bike_stop_rules(SectionFn&& section,
+                               basic_string<std::uint8_t>& rules) {
+  auto const n = rules.size();
+  auto trivial = true;
+  for (auto i = 0U; i != n; ++i) {
+    auto const implied = bike_stop_rule_from_sections(section, i, n);
+    rules[i] = static_cast<std::uint8_t>(rules[i] & implied);
+    trivial &= rules[i] == implied;
+  }
+  return trivial;
+}
+
+// Resolves stop_bikes_allowed_ (stop_times.txt `bikes_allowed`) against the
+// trip's bike flag into bike_sections_ / bike_stop_rules_. Values:
+// 0/empty = trip flag (1 if allowed, else 2), 1 = allowed,
+// 2 = not allowed (may still alight here coming from an allowed section),
+// 3 = stay on board only, 4 = board or stay, 5 = alight or stay.
+// An explicit per-stop value overrides the trip flag. Uniform results collapse
+// into flags_[kBikesAllowed].
+void resolve_stop_bikes_allowed(trip&);
 
 struct trip_data {
   trip const& get(gtfs_trip_idx_t const idx) const { return data_[idx]; }

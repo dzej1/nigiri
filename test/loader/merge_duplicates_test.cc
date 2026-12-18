@@ -3,6 +3,8 @@
 #include <fstream>
 #include "gtest/gtest.h"
 
+#include "fmt/format.h"
+
 #include "utl/to_vec.h"
 #include "utl/zip.h"
 
@@ -574,6 +576,45 @@ T_B,09:20:00,09:20:00,S3,3,0
 )__");
 }
 
+// T_A and T_B are identical except for stop_times.txt bikes_allowed.
+mem_dir bike_stop_rules_files(std::string_view const a,
+                              std::string_view const b) {
+  return mem_dir::read(fmt::format(R"__(
+# agency.txt
+agency_id,agency_name,agency_url,agency_timezone
+AG,Agency,https://example.com,Europe/Berlin
+
+# calendar_dates.txt
+service_id,date,exception_type
+SVC,20240902,1
+
+# routes.txt
+route_id,agency_id,route_short_name,route_long_name,route_type
+R,AG,1,,3
+
+# stops.txt
+stop_id,stop_name,stop_lat,stop_lon
+S1,Stop 1,49.880015,8.664131
+S2,Stop 2,49.878166,8.661501
+S3,Stop 3,49.875208,8.658878
+
+# trips.txt
+route_id,service_id,trip_id,bikes_allowed
+R,SVC,T_A,1
+R,SVC,T_B,1
+
+# stop_times.txt
+trip_id,arrival_time,departure_time,stop_id,stop_sequence,bikes_allowed
+T_A,09:00:00,09:00:00,S1,1,{}
+T_A,09:10:00,09:10:00,S2,2,{}
+T_A,09:20:00,09:20:00,S3,3,{}
+T_B,09:00:00,09:00:00,S1,1,{}
+T_B,09:10:00,09:10:00,S2,2,{}
+T_B,09:20:00,09:20:00,S3,3,{}
+)__",
+                                   a[0], a[1], a[2], b[0], b[1], b[2]));
+}
+
 mem_dir rbo500_b_files() {
   return mem_dir::read(R"__(
 # trips.txt
@@ -903,6 +944,29 @@ TEST(loader, merge_stats_json) {
     EXPECT_TRUE(e.at("a").as_string() == "feed-a" ||
                 e.at("a").as_string() == "feed-b");
   }
+}
+
+TEST(loader, merge_intra_src_bike_stop_rules_differ) {
+  auto const n_merged = [](std::string_view const a, std::string_view const b) {
+    auto const tt = loader::load(
+        bike_stop_rules_files(a, b),
+        {2024_y / September / 1, 2024_y / September / 6},
+        {.merge_dupes_intra_src_ = true, .merge_dupes_inter_src_ = false});
+
+    auto n = 0U;
+    for (auto t = transport_idx_t{0U}; t != tt.next_transport_idx(); ++t) {
+      if (tt.bitfields_[tt.transport_traffic_days_[t]].none()) {
+        ++n;
+      }
+    }
+    return n;
+  };
+
+  EXPECT_EQ(1U, n_merged("131", "131"));
+  EXPECT_EQ(1U, n_merged("111", "000"));  // both: trip value (1)
+  EXPECT_EQ(0U, n_merged("131", "141"));
+  EXPECT_EQ(0U, n_merged("131", "111"));
+  EXPECT_EQ(0U, n_merged("121", "111"));
 }
 
 TEST(loader, merge_intra_src_attrs_differ) {

@@ -384,9 +384,13 @@ struct raptor_impl {
       device_transport_filters<Key> const& f,
       std::uint32_t const i,
       unsigned& section_mask) const {
-    if (require_bike_transport_ &&
-        !f.bike_.allows(i, kBikeSections, section_mask)) {
-      return false;
+    if (require_bike_transport_) {
+      if (!f.bike_.allows(i, kBikeSections, section_mask)) {
+        return false;
+      }
+      if (f.has_bike_stop_rules(i)) {
+        section_mask |= kBikeSections;
+      }
     }
     if (require_car_transport_ &&
         !f.car_.allows(i, kCarSections, section_mask)) {
@@ -515,8 +519,14 @@ struct raptor_impl {
         stop_idx = static_cast<stop_idx_t>(kFwd ? i : n - 1U - i);
         auto const stp = stop{stop_seq[stop_idx]};
         auto const is_dir_last = i + 1U == n;
+        auto bike_start = true;
+        if constexpr (WithSections) {
+          bike_start = rtt_.filters_->bike_stop_rule(
+              section_mask, rt_t, stop_idx,
+              kFwd ? kBikeBoardAllowed : kBikeAlightAllowed);
+        }
         if (!is_dir_last && stp.can_start<SearchDir>(IsWheelchair) &&
-            prev_station_mark_[to_idx(stp.location_idx())]) {
+            bike_start && prev_station_mark_[to_idx(stp.location_idx())]) {
           auto const dep = rt_time_at_stop(
               rt_t, stop_idx, kFwd ? event_type::kDep : event_type::kArr);
           if (is_better_or_eq(round_times_.get(k - 1, stp.location_idx(), 0U),
@@ -583,7 +593,13 @@ struct raptor_impl {
       if (i != 0U && i < n && board != kNoBoard &&
           board < static_cast<int>(i)) {
         auto const stp = stop{stop_seq[stop_idx]};
-        if (stp.can_finish<SearchDir>(IsWheelchair)) {
+        auto bike_finish = true;
+        if constexpr (WithSections) {
+          bike_finish = rtt_.filters_->bike_stop_rule(
+              section_mask, rt_t, stop_idx,
+              kFwd ? kBikeAlightAllowed : kBikeBoardAllowed);
+        }
+        if (stp.can_finish<SearchDir>(IsWheelchair) && bike_finish) {
           auto const l = stp.location_idx();
           auto const by_transport = rt_time_at_stop(
               rt_t, stop_idx, kFwd ? event_type::kArr : event_type::kDep);
@@ -979,7 +995,13 @@ struct raptor_impl {
       auto const et_board_i = static_cast<unsigned>(et & 0xFFFF'FFFFU);
       if (i < n && et != kEtKeyInvalid && et_board_i < i) {
         auto const stp = stop{stop_seq[stop_idx]};
-        if (stp.can_finish<SearchDir>(IsWheelchair)) {
+        auto bike_finish = true;
+        if constexpr (WithSections) {
+          bike_finish = tt_.filters_->bike_stop_rule(
+              section_mask, r, stop_idx,
+              kFwd ? kBikeAlightAllowed : kBikeBoardAllowed);
+        }
+        if (stp.can_finish<SearchDir>(IsWheelchair) && bike_finish) {
           auto const l = stp.location_idx();
           auto const l_idx = to_idx(l);
           auto const t = unpack_et(r, static_cast<std::uint32_t>(et >> 32U));
@@ -1202,7 +1224,13 @@ struct raptor_impl {
               auto const l = stp.location_idx();
               is_task = prev_station_mark_[to_idx(l)] &&
                         stp.can_start<SearchDir>(IsWheelchair) &&
-                        round_times_.get(k - 1, l, 0U) != kInvalid;
+                        round_times_.get(k - 1, l, 0U) != kInvalid &&
+                        // per-stop bike rules: boarding (fwd) / alighting
+                        // (bwd) with a bike at this stop
+                        (!require_bike_transport_ || tt_.filters_ == nullptr ||
+                         tt_.filters_->bike_stop_rule(
+                             kBikeSections, r, static_cast<stop_idx_t>(s),
+                             kFwd ? kBikeBoardAllowed : kBikeAlightAllowed));
             }
           }
 

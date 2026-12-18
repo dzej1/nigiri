@@ -361,6 +361,14 @@ struct rt_timetable {
            rt_transport_flags_[f][to_idx(r) * 2U + 1U];
   }
 
+  // See timetable::bike_stop_rule
+  bool bike_stop_rule(rt_transport_idx_t const r,
+                      stop_idx_t const i,
+                      std::uint8_t const rule) const {
+    auto const rules = rt_bike_stop_rules_[r];
+    return rules.empty() || (rules[i] & rule) != 0U;
+  }
+
   bitfield const& traffic_days(bitfield_idx_t const i) const {
     return (to_idx(i) & kRtBitfieldFlag) != 0U
                ? bitfields_[bitfield_idx_t{to_idx(i) & ~kRtBitfieldFlag}]
@@ -452,6 +460,9 @@ struct rt_timetable {
   // RT transport -> flags for each section
   std::array<vecvec<rt_transport_idx_t, bool>, kNumRouteFlags>
       rt_flags_per_section_;
+
+  // RT transport -> per-stop bike rules, see timetable::route_bike_stop_rules_
+  vecvec<rt_transport_idx_t, std::uint8_t> rt_bike_stop_rules_;
 
   // Service alerts
   alerts alerts_;

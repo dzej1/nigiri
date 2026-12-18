@@ -439,6 +439,12 @@ enum route_flag : std::uint8_t {
   kNumRouteFlags
 };
 
+// Per-stop bike rules (timetable::route_bike_stop_rules_): bits per stop.
+constexpr auto const kBikeBoardAllowed = std::uint8_t{1U};
+constexpr auto const kBikeAlightAllowed = std::uint8_t{2U};
+using bike_stop_rules_view_t =
+    std::basic_string_view<std::uint8_t, cista::char_traits<std::uint8_t>>;
+
 constexpr std::string_view to_str(clasz const c) {
   constexpr auto const clasz_str =
       std::array{"AIR",    "HIGHSPEED",    "LONG_DISTANCE", "COACH",
