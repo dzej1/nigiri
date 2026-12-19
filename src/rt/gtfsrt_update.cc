@@ -106,9 +106,11 @@ std::ostream& operator<<(std::ostream& out, statistics const& s) {
   return out;
 }
 
+// Times and delays to the second. The RT timetable stores
+// floor<minutes>(time) for routing and the remaining seconds for display.
 struct delay_propagation {
-  unixtime_t pred_time_;
-  i32_minutes pred_delay_;
+  std::chrono::sys_seconds pred_time_;
+  std::chrono::seconds pred_delay_;
 };
 
 std::string remove_nl(std::string s) {
@@ -121,22 +123,26 @@ delay_propagation update_delay(timetable const& tt,
                                run const& r,
                                stop_idx_t const stop_idx,
                                event_type const ev_type,
-                               i32_minutes const delay,
-                               std::optional<unixtime_t> const min,
+                               std::chrono::seconds const delay,
+                               std::optional<std::chrono::sys_seconds> const
+                                   min,
                                rt_data_state const state) {
   auto const static_time =
-      r.is_scheduled() ? tt.event_time(r.t_, stop_idx, ev_type) : min.value();
+      r.is_scheduled()
+          ? std::chrono::sys_seconds{tt.event_time(r.t_, stop_idx, ev_type)}
+          : min.value();
   auto const new_time = static_time + delay;
   auto const lower_bounded_new_time =
       min.has_value() ? std::max(*min, new_time) : new_time;
-  if (rtt.update_time(r.rt_, stop_idx, ev_type, lower_bounded_new_time,
-                      lower_bounded_new_time != new_time
-                          ? rt_data_state::kInconsistent
-                          : state)) {
+  if (rtt.update_time_s(r.rt_, stop_idx, ev_type, lower_bounded_new_time,
+                        lower_bounded_new_time != new_time
+                            ? rt_data_state::kInconsistent
+                            : state)) {
     rtt.dispatch_delay(r, stop_idx, ev_type,
-                       lower_bounded_new_time - static_time);
+                       rtt.unix_event_time(r.rt_, stop_idx, ev_type) -
+                           std::chrono::floor<i32_minutes>(static_time));
   }
-  return {rtt.unix_event_time(r.rt_, stop_idx, ev_type), delay};
+  return {rtt.unix_event_time_s(r.rt_, stop_idx, ev_type), delay};
 }
 
 delay_propagation update_event(timetable const& tt,
@@ -145,28 +151,30 @@ delay_propagation update_event(timetable const& tt,
                                stop_idx_t const stop_idx,
                                event_type const ev_type,
                                gtfsrt::TripUpdate_StopTimeEvent const& ev,
-                               std::optional<unixtime_t> const pred_time) {
+                               std::optional<std::chrono::sys_seconds> const
+                                   pred_time) {
   if (ev.has_delay() && r.is_scheduled()) {
     return update_delay(tt, rtt, r, stop_idx, ev_type,
-                        std::chrono::duration_cast<unixtime_t::duration>(
-                            std::chrono::seconds{ev.delay()}),
-                        pred_time, rt_data_state::kPredicted);
+                        std::chrono::seconds{ev.delay()}, pred_time,
+                        rt_data_state::kPredicted);
   } else /* if (ev.has_time()) */ {
     auto const new_time =
-        unixtime_t{std::chrono::duration_cast<unixtime_t::duration>(
-            std::chrono::seconds{ev.time()})};
+        std::chrono::sys_seconds{std::chrono::seconds{ev.time()}};
     auto const static_time =
-        r.is_scheduled() ? tt.event_time(r.t_, stop_idx, ev_type) : new_time;
+        r.is_scheduled()
+            ? std::chrono::sys_seconds{tt.event_time(r.t_, stop_idx, ev_type)}
+            : new_time;
     auto const lower_bounded_new_time =
         pred_time.has_value() ? std::max(*pred_time, new_time) : new_time;
-    if (rtt.update_time(r.rt_, stop_idx, ev_type, lower_bounded_new_time,
-                        lower_bounded_new_time != new_time
-                            ? rt_data_state::kInconsistent
-                            : rt_data_state::kPredicted)) {
+    if (rtt.update_time_s(r.rt_, stop_idx, ev_type, lower_bounded_new_time,
+                          lower_bounded_new_time != new_time
+                              ? rt_data_state::kInconsistent
+                              : rt_data_state::kPredicted)) {
       rtt.dispatch_delay(r, stop_idx, ev_type,
-                         lower_bounded_new_time - static_time);
+                         rtt.unix_event_time(r.rt_, stop_idx, ev_type) -
+                             std::chrono::floor<i32_minutes>(static_time));
     }
-    auto const t = rtt.unix_event_time(r.rt_, stop_idx, ev_type);
+    auto const t = rtt.unix_event_time_s(r.rt_, stop_idx, ev_type);
     return {t, t - static_time};
   }
 }
@@ -185,18 +193,19 @@ void reset_to_schedule(timetable const& tt,
   rtt.dispatch_delay(r, stop_idx, ev_type, 0_minutes);
 }
 
-unixtime_t fallback_pred(rt_timetable const& rtt,
-                         run const& r,
-                         std::optional<delay_propagation> const pred,
-                         stop_idx_t const stop_idx,
-                         event_type const ev_type) {
+std::chrono::sys_seconds fallback_pred(
+    rt_timetable const& rtt,
+    run const& r,
+    std::optional<delay_propagation> const pred,
+    stop_idx_t const stop_idx,
+    event_type const ev_type) {
   if (pred.has_value()) {
     return pred->pred_time_;
   }
   if (stop_idx == 0U) {
-    return unixtime_t{0_minutes};
+    return std::chrono::sys_seconds{};
   }
-  return rtt.unix_event_time(
+  return rtt.unix_event_time_s(
       r.rt_, ev_type == event_type::kDep ? stop_idx - 1U : stop_idx, ev_type);
 }
 
@@ -228,11 +237,11 @@ bool add_rt_trip(source_idx_t const src,
     for (auto const& stu : stus) {
       auto new_time = unixtime_t{};
       if (stu.has_departure() && stu.departure().has_time()) {
-        new_time = unixtime_t{std::chrono::duration_cast<unixtime_t::duration>(
-            std::chrono::seconds{stu.departure().time()})};
+        new_time = std::chrono::floor<i32_minutes>(std::chrono::sys_seconds{
+            std::chrono::seconds{stu.departure().time()}});
       } else if (stu.has_arrival() && stu.arrival().has_time()) {
-        new_time = unixtime_t{std::chrono::duration_cast<unixtime_t::duration>(
-            std::chrono::seconds{stu.arrival().time()})};
+        new_time = std::chrono::floor<i32_minutes>(std::chrono::sys_seconds{
+            std::chrono::seconds{stu.arrival().time()}});
       } else {
         throw utl::fail("absolute times are required for unscheduled trips");
       }
@@ -524,7 +533,7 @@ bool update_run(source_idx_t const src,
       // because we don't store the static first arrival) to enable delay
       // propagation.
       pred = update_event(tt, rtt, r, stop_idx, event_type::kDep,
-                          upd_it->arrival(), unixtime_t{0_minutes});
+                          upd_it->arrival(), std::chrono::sys_seconds{});
       no_data = false;
     } else if (stop_idx != last_stop_idx_of_trip) {
       if (has_data && upd_it->has_departure() &&
@@ -547,11 +556,21 @@ bool update_run(source_idx_t const src,
     }
   }
 
+  // Monotonize event times, compared as (minute, second) pairs.
+  // - Minute before the predecessor's minute: a real order violation. Copy the
+  //   predecessor's minute and second, mark the event inconsistent.
+  // - Same minute, earlier second: raise the second only. The minute used by
+  //   routing does not change, so neither does the data state.
   auto pred_time = std::numeric_limits<delta_t>::min();
-  auto i = 0U;
-  for (auto& curr : rtt.rt_transport_stop_times_[r.rt_]) {
+  auto pred_second = std::uint8_t{0U};
+  auto times = rtt.rt_transport_stop_times_[r.rt_];
+  auto seconds = rtt.rt_transport_stop_seconds_[r.rt_];
+  for (auto i = 0U; i != times.size(); ++i) {
+    auto& curr = times[i];
+    auto& curr_second = seconds[i];
     if (curr < pred_time) {
       curr = pred_time;
+      curr_second = pred_second;
 
       auto const stop = static_cast<stop_idx_t>((i + 1U) / 2U);
       auto const ev_type = i % 2U == 0U ? event_type::kDep : event_type::kArr;
@@ -561,9 +580,11 @@ bool update_run(source_idx_t const src,
                                    : curr_unix_time;
       rtt.dispatch_delay(r, stop, ev_type, curr_unix_time - static_time);
       rtt.set_data_state(r.rt_, stop, ev_type, rt_data_state::kInconsistent);
+    } else if (curr == pred_time && curr_second < pred_second) {
+      curr_second = pred_second;
     }
     pred_time = curr;
-    ++i;
+    pred_second = curr_second;
   }
 
   auto const n_not_cancelled_stops = utl::count_if(
@@ -646,15 +667,13 @@ void handle_vehicle_position(timetable const& tt,
     // get delay
     auto const vp_ts =
         vp.has_timestamp()
-            ? unixtime_t{std::chrono::duration_cast<i32_minutes>(
-                  std::chrono::seconds{vp.timestamp()})}
-            : std::chrono::time_point_cast<unixtime_t::duration>(message_time);
+            ? std::chrono::sys_seconds{std::chrono::seconds{vp.timestamp()}}
+            : std::chrono::sys_seconds{message_time};
     auto const ev_time =
         stopped_at_idx == 0
             ? tt.event_time(r.t_, stopped_at_idx, event_type::kDep)
             : tt.event_time(r.t_, stopped_at_idx, event_type::kArr);
-    auto const delay_cast =
-        std::chrono::duration_cast<i32_minutes>(vp_ts - ev_time);
+    auto const delay_cast = vp_ts - std::chrono::sys_seconds{ev_time};
 
     // update delay for remaining stops
     auto const stops_after = interval{stopped_at_idx, fr.stop_range_.to_};
@@ -680,14 +699,14 @@ void handle_vehicle_position(timetable const& tt,
       auto const curr_stop = static_cast<stop_idx_t>(curr);
       auto const prev_stop = static_cast<stop_idx_t>(prev);
 
-      if (rtt.unix_event_time(r.rt_, curr_stop, event_type::kArr) <
-          rtt.unix_event_time(r.rt_, prev_stop, event_type::kDep)) {
+      if (rtt.unix_event_time_s(r.rt_, curr_stop, event_type::kArr) <
+          rtt.unix_event_time_s(r.rt_, prev_stop, event_type::kDep)) {
         update_delay(tt, rtt, r, prev_stop, event_type::kDep, delay_cast,
                      std::nullopt, rt_data_state::kInconsistent);
 
         if (prev != *stops_before.begin() &&
-            rtt.unix_event_time(r.rt_, prev_stop, event_type::kDep) <
-                rtt.unix_event_time(r.rt_, prev_stop, event_type::kArr)) {
+            rtt.unix_event_time_s(r.rt_, prev_stop, event_type::kDep) <
+                rtt.unix_event_time_s(r.rt_, prev_stop, event_type::kArr)) {
           update_delay(tt, rtt, r, prev_stop, event_type::kArr, delay_cast,
                        std::nullopt, rt_data_state::kInconsistent);
           continue;
