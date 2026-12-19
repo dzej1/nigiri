@@ -219,6 +219,28 @@ unixtime_t run_stop::time(event_type const ev_type) const {
              : tt().event_time(fr_->t_, stop_idx_, ev_type);
 }
 
+std::chrono::sys_seconds run_stop::exact_scheduled_time(
+    event_type const ev_type) const {
+  assert(fr_->size() > stop_idx_);
+  return fr_->is_scheduled()
+             ? std::chrono::sys_seconds{tt().event_time(fr_->t_, stop_idx_,
+                                                        ev_type)}
+             : rtt()->unix_event_time_s(fr_->rt_, stop_idx_, ev_type);
+}
+
+std::chrono::sys_seconds run_stop::exact_time(event_type const ev_type) const {
+  assert(fr_->size() > stop_idx_);
+  return (fr_->is_rt() && rtt() != nullptr)
+             ? rtt()->unix_event_time_s(fr_->rt_, stop_idx_, ev_type)
+             : std::chrono::sys_seconds{
+                   tt().event_time(fr_->t_, stop_idx_, ev_type)};
+}
+
+std::chrono::seconds run_stop::exact_delay(event_type const ev_type) const {
+  assert(fr_->size() > stop_idx_);
+  return exact_time(ev_type) - exact_scheduled_time(ev_type);
+}
+
 rt_data_state run_stop::data_state(event_type const ev_type) const {
   assert(fr_->size() > stop_idx_);
   auto const exists = ev_type == event_type::kArr

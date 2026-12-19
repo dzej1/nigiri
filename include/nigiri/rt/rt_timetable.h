@@ -120,8 +120,26 @@ struct rt_timetable {
     auto const ev_idx = event_idx(rt_t, stop_idx, ev_type);
     auto const d = unix_to_delta(new_time);
     rt_transport_stop_times_[rt_t][ev_idx] = d;
+    rt_transport_stop_seconds_[rt_t][ev_idx] = 0U;
     rt_transport_data_states_[rt_t][ev_idx] = state;
     coverage_.extend(delta_to_unix(base_day_, d));
+    return true;
+  }
+
+  // Stores the minute floor(new_time) (used by routing) and the second within
+  // that minute (display only). Not an update_time overload: arguments like
+  // sys_days convert to both unixtime_t and sys_seconds.
+  bool update_time_s(rt_transport_idx_t const rt_t,
+                     stop_idx_t const stop_idx,
+                     event_type const ev_type,
+                     std::chrono::sys_seconds const new_time,
+                     rt_data_state const state = rt_data_state::kPredicted) {
+    auto const minute = std::chrono::floor<i32_minutes>(new_time);
+    if (!update_time(rt_t, stop_idx, ev_type, minute, state)) {
+      return false;
+    }
+    rt_transport_stop_seconds_[rt_t][event_idx(rt_t, stop_idx, ev_type)] =
+        static_cast<std::uint8_t>((new_time - minute).count());
     return true;
   }
 
@@ -246,6 +264,20 @@ struct rt_timetable {
                              event_type const ev_type) const {
     return base_day_ +
            std::chrono::minutes{event_time(rt_t, stop_idx, ev_type)};
+  }
+
+  // Event time to the second (display only, routing uses unix_event_time).
+  std::chrono::sys_seconds unix_event_time_s(rt_transport_idx_t const rt_t,
+                                             stop_idx_t const stop_idx,
+                                             event_type const ev_type) const {
+    return unix_event_time(rt_t, stop_idx, ev_type) +
+           std::chrono::seconds{event_second(rt_t, stop_idx, ev_type)};
+  }
+
+  std::uint8_t event_second(rt_transport_idx_t const rt_t,
+                            stop_idx_t const stop_idx,
+                            event_type const ev_type) const {
+    return rt_transport_stop_seconds_[rt_t][event_idx(rt_t, stop_idx, ev_type)];
   }
 
   delta_t event_time(rt_transport_idx_t const rt_t,
@@ -455,6 +487,10 @@ struct rt_timetable {
 
   // RT transport -> event times (dep, arr, dep, arr, ...)
   vecvec<rt_transport_idx_t, delta_t> rt_transport_stop_times_;
+
+  // RT transport -> second within the minute of each event (0..59), parallel
+  // to rt_transport_stop_times_. Display only, not used by routing.
+  vecvec<rt_transport_idx_t, std::uint8_t> rt_transport_stop_seconds_;
   vecvec<rt_transport_idx_t, stop::value_type> rt_transport_location_seq_;
 
   // RT transport -> real-time data state for each event (dep, arr, dep, ...)

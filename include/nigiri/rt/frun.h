@@ -57,6 +57,13 @@ struct run_stop {
   unixtime_t scheduled_time(event_type) const;
   unixtime_t time(event_type) const;
   duration_t delay(event_type) const;
+
+  // Times to the second for display. Routing uses the minute-based variants
+  // above: time() == floor<minutes>(exact_time()).
+  // Static schedule times are whole minutes.
+  std::chrono::sys_seconds exact_scheduled_time(event_type) const;
+  std::chrono::sys_seconds exact_time(event_type) const;
+  std::chrono::seconds exact_delay(event_type) const;
   rt_data_state data_state(event_type) const;
   bool has_rt_data(event_type) const;
   timezone_idx_t get_tz(event_type) const;
