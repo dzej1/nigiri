@@ -100,6 +100,8 @@ rt_transport_idx_t rt_timetable::add_rt_transport(
   };
 
   rt_transport_line_.add_back_sized(0U);
+  rt_transport_vehicle_amenities_.emplace_back();
+  rt_transport_vehicle_label_.emplace_back(vehicle_label_idx_t::invalid());
   rt_transport_is_cancelled_.resize(rt_transport_is_cancelled_.size() + 1U);
   for (auto i = 0U; i < kNumRouteFlags; ++i) {
     rt_transport_flags_[i].resize(rt_transport_flags_[i].size() + 2U);
@@ -168,6 +170,8 @@ rt_transport_idx_t rt_timetable::add_rt_transport(
   assert(rt_transport_trip_short_names_.size() == rt_t_idx + 1U);
   assert(rt_transport_section_clasz_.size() == rt_t_idx + 1U);
   assert(rt_transport_line_.size() == rt_t_idx + 1U);
+  assert(rt_transport_vehicle_amenities_.size() == rt_t_idx + 1U);
+  assert(rt_transport_vehicle_label_.size() == rt_t_idx + 1U);
   assert(rt_flags_per_section_[kBikesAllowed].size() == rt_t_idx + 1U);
   assert(rt_flags_per_section_[kCarsAllowed].size() == rt_t_idx + 1U);
   assert(rt_flags_per_section_[kWheelchairAccessible].size() == rt_t_idx + 1U);
@@ -176,6 +180,38 @@ rt_transport_idx_t rt_timetable::add_rt_transport(
   assert(rt_bike_stop_rules_.size() == rt_t_idx + 1U);
 
   return rt_transport_idx_t{rt_t_idx};
+}
+
+void rt_timetable::set_wheelchair_accessible(rt_transport_idx_t const rt_t,
+                                             std::optional<bool> const value) {
+  auto& flags = rt_transport_flags_[kWheelchairAccessible];
+  auto const all = to_idx(rt_t) * 2U;
+  auto const some = all + 1U;
+  auto& overridden = static_wheelchair_accessible_;
+  if (value.has_value()) {
+    overridden.emplace(rt_t, std::pair{flags.test(all), flags.test(some)});
+    flags.set(all, *value);
+    flags.set(some, false);
+  } else if (auto const it = overridden.find(rt_t); it != end(overridden)) {
+    flags.set(all, it->second.first);
+    flags.set(some, it->second.second);
+    overridden.erase(it);
+  }
+}
+
+void rt_timetable::set_vehicle_label(rt_transport_idx_t const rt_t,
+                                     std::string_view label) {
+  assert(rt_t < rt_transport_vehicle_label_.size());
+  if (label.size() > kMaxVehicleLabelLength) {
+    auto n = kMaxVehicleLabelLength;
+    while (n != 0U && (static_cast<unsigned char>(label[n]) & 0xC0U) == 0x80U) {
+      --n;  // don't cut a UTF-8 sequence
+    }
+    label = label.substr(0U, n);
+  }
+  rt_transport_vehicle_label_[rt_t] = label.empty()
+                                          ? vehicle_label_idx_t::invalid()
+                                          : vehicle_labels_.store(label);
 }
 
 void rt_timetable::set_track(rt_transport_idx_t const rt_t,

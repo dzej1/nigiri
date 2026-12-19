@@ -313,7 +313,11 @@ vdv_aus::statistics siri_update(rt_timetable& rtt,
   return u.update(rtt, doc);
 }
 
+auto const kVehiclePositions =
+    nigiri::rt::gtfsrt_options{.use_vehicle_position_ = true};
+
 }  // namespace
+
 
 TEST(rt_interval, rt_interval_bounds) {
   auto const tt = load();
@@ -926,7 +930,8 @@ TEST(rt_interval, gtfsrt_vehicle_position_rt_interval) {
     vp->mutable_position()->set_longitude(8.0F);
     vp->set_timestamp(test::to_unix(d + 10h + kDelay * 1min));
 
-    return rt::gtfsrt_update_msg(tt, rtt, source_idx_t{0}, "tag", msg, true);
+    return rt::gtfsrt_update_msg(tt, rtt, source_idx_t{0}, "tag", msg,
+                                 kVehiclePositions);
   };
 
   // Within the RT interval.
