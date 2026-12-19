@@ -1190,6 +1190,15 @@ private:
     auto et = std::array<bool, Vias + 1>{};
     auto any_marked = false;
     auto const n_stops = stop_seq.size();
+    // Per-stop bike rules only exist for routes on the per-section path.
+    auto const bike_stop_rules = [&]() {
+      if constexpr (WithSectionBikeFilter) {
+        auto const rules = rtt_->rt_bike_stop_rules_[rt_t];
+        return std::span{rules.data(), rules.size()};
+      } else {
+        return std::span<bike_stop_rule const>{};
+      }
+    }();
 
     for (auto i = 0U; i != n_stops; ++i) {
       auto const stop_idx =
@@ -1243,7 +1252,9 @@ private:
             rt_t, stop_idx, kFwd ? event_type::kArr : event_type::kDep);
         for (auto j = 0U; j != Vias + 1; ++j) {
           auto const v = Vias - j;
-          if (et[v] && stp.can_finish<SearchDir>(is_wheelchair_)) {
+          if (et[v] && stp.can_finish<SearchDir>(is_wheelchair_) &&
+              get_bike_stop_rule(bike_stop_rules, stop_idx)
+                  .template can_finish<SearchDir>()) {
             auto current_best = get_best(round_times_[k - 1][l_idx][v],
                                          tmp_[l_idx][v], best_[l_idx][v]);
 
@@ -1280,6 +1291,8 @@ private:
       }
 
       if (is_last || !(stp.can_start<SearchDir>(is_wheelchair_)) ||
+          !get_bike_stop_rule(bike_stop_rules, stop_idx)
+               .template can_start<SearchDir>() ||
           !state_.prev_station_mark_[l_idx]) {
         continue;
       }
@@ -1303,6 +1316,15 @@ private:
   bool update_route(unsigned const k, route_idx_t const r) {
     auto const stop_seq = tt_.route_location_seq_[r];
     bool any_marked = false;
+    // Per-stop bike rules only exist for routes on the per-section path.
+    auto const bike_stop_rules = [&]() {
+      if constexpr (WithSectionBikeFilter) {
+        auto const rules = tt_.route_bike_stop_rules_[r];
+        return std::span{rules.data(), rules.size()};
+      } else {
+        return std::span<bike_stop_rule const>{};
+      }
+    }();
 
     auto et = std::array<std::array<transport, Vias + 1>, Vias + 1>{};
     auto et_times_cache =
@@ -1393,7 +1415,9 @@ private:
           if (!ride.is_valid()) {
             continue;
           }
-          if (!stp.can_finish<SearchDir>(is_wheelchair_)) {
+          if (!stp.can_finish<SearchDir>(is_wheelchair_) ||
+              !get_bike_stop_rule(bike_stop_rules, stop_idx)
+                   .template can_finish<SearchDir>()) {
             trace(
                 "┊ │k={} cs={}    *** NO UPD: in_allowed={}, "
                 "out_allowed={}, label_allowed={}\n",
@@ -1447,6 +1471,8 @@ private:
       }
 
       if (is_last || !stp.can_start<SearchDir>(is_wheelchair_) ||
+          !get_bike_stop_rule(bike_stop_rules, stop_idx)
+               .template can_start<SearchDir>() ||
           !state_.prev_station_mark_[l_idx]) {
         continue;
       }

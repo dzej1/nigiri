@@ -486,6 +486,32 @@ bool run_stop::is_flag_set(route_flag const f, event_type const ev_type) const {
   }
 }
 
+bike_stop_rule run_stop::get_bike_stop_rule() const {
+  if (fr_->is_rt() && rtt() != nullptr) {
+    return nigiri::get_bike_stop_rule(rtt()->rt_bike_stop_rules_[fr_->rt_],
+                                      stop_idx_);
+  } else {
+    return nigiri::get_bike_stop_rule(
+        tt().route_bike_stop_rules_[tt().transport_route_.at(fr_->t_.t_idx_)],
+        stop_idx_);
+  }
+}
+
+bool run_stop::bikes_allowed(event_type const ev_type) const {
+  auto const n_stops =
+      fr_->is_rt() && rtt() != nullptr
+          ? rtt()->rt_transport_location_seq_[fr_->rt_].size()
+          : tt().route_location_seq_[tt().transport_route_[fr_->t_.t_idx_]]
+                .size();
+  if (ev_type == event_type::kArr ? stop_idx_ == 0U
+                                  : stop_idx_ + 1U >= n_stops) {
+    return false;
+  }
+  auto const rule = get_bike_stop_rule();
+  return is_flag_set(kBikesAllowed, ev_type) &&
+         (ev_type == event_type::kDep ? rule.in_allowed_ : rule.out_allowed_);
+}
+
 route_color run_stop::get_route_color(event_type ev_type) const {
   auto const [routes, route_id_idx] = get_route(ev_type);
   return routes == nullptr
@@ -652,6 +678,23 @@ stop_idx_t frun::size() const {
 
 run_stop frun::operator[](stop_idx_t const i) const {
   return run_stop{this, static_cast<stop_idx_t>(stop_range_.from_ + i)};
+}
+
+bool frun::bikes_allowed(interval<stop_idx_t> const stops) const {
+  if (stops.to_ < stops.from_ + 2U) {
+    return false;
+  }
+  auto const last = static_cast<stop_idx_t>(stops.to_ - 1U);
+  if (!(*this)[stops.from_].bikes_allowed(event_type::kDep) ||
+      !(*this)[last].bikes_allowed(event_type::kArr)) {
+    return false;
+  }
+  for (auto i = static_cast<stop_idx_t>(stops.from_ + 1U); i < last; ++i) {
+    if (!(*this)[i].is_flag_set(kBikesAllowed, event_type::kDep)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 clasz frun::get_clasz() const {

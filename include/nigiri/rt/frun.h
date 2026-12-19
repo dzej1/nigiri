@@ -70,6 +70,14 @@ struct run_stop {
 
   bool is_flag_set(route_flag, event_type) const;
 
+  // Per-stop bike rule at this stop (unrestricted if the run has none).
+  // Does not check the sections.
+  bike_stop_rule get_bike_stop_rule() const;
+
+  // Boarding (kDep) / alighting (kArr) with a bike here:
+  // is_flag_set(kBikesAllowed, ev_type) and the per-stop rule.
+  bool bikes_allowed(event_type) const;
+
   route_color get_route_color(event_type) const;
 
   std::optional<date::sys_days> looped_calendar_since(event_type) const;
@@ -167,6 +175,11 @@ struct frun : public run {
   trip_idx_t trip_idx() const;
   clasz get_clasz() const;
   bool is_cancelled() const;
+
+  // Bike carriage for a leg over `stops` (relative to stop_range_, like
+  // operator[]): boarding with a bike at the first stop, alighting at the
+  // last stop and bikes allowed on every section in between.
+  bool bikes_allowed(interval<stop_idx_t> stops) const;
 
   void for_each_trip(
       std::function<void(trip_idx_t const, interval<stop_idx_t> const)> const&)

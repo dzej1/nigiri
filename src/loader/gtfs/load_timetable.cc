@@ -16,6 +16,7 @@
 
 #include "nigiri/loader/get_index.h"
 #include "nigiri/loader/gtfs/agency.h"
+#include "nigiri/loader/gtfs/bike_stop_rules.h"
 #include "nigiri/loader/gtfs/calendar.h"
 #include "nigiri/loader/gtfs/calendar_date.h"
 #include "nigiri/loader/gtfs/fares.h"
@@ -147,27 +148,39 @@ void load_timetable(loader_config const& config,
       if (!t.stop_headsigns_.empty()) {
         t.stop_headsigns_.resize(t.seq_numbers_.size(), t.headsign_);
       }
+      if (!t.stop_bikes_allowed_.empty()) {
+        t.stop_bikes_allowed_.resize(t.seq_numbers_.size(),
+                                     stop_bikes_allowed::kTripValue);
+      }
       if (t.requires_sorting_ &&
           (t.event_times_.empty() || t.flex_time_windows_.empty())) {
         if (t.stop_headsigns_.empty()) {
           // without stop headsigns
           std::tie(t.seq_numbers_, t.stop_seq_, t.event_times_,
-                   t.flex_time_windows_, t.distance_traveled_) =
+                   t.flex_time_windows_, t.distance_traveled_,
+                   t.stop_bikes_allowed_) =
               sort_by(t.seq_numbers_, t.stop_seq_, t.event_times_,
-                      t.flex_time_windows_, t.distance_traveled_);
+                      t.flex_time_windows_, t.distance_traveled_,
+                      t.stop_bikes_allowed_);
         } else {
           // with stop headsigns
           std::tie(t.seq_numbers_, t.stop_seq_, t.event_times_,
                    t.flex_time_windows_, t.stop_headsigns_,
-                   t.distance_traveled_) =
+                   t.distance_traveled_, t.stop_bikes_allowed_) =
               sort_by(t.seq_numbers_, t.stop_seq_, t.event_times_,
                       t.flex_time_windows_, t.stop_headsigns_,
-                      t.distance_traveled_);
+                      t.distance_traveled_, t.stop_bikes_allowed_);
         }
       }
 
       if (!t.stop_headsigns_.empty()) {
         t.stop_headsigns_.resize(t.seq_numbers_.size() - 1U);
+      }
+
+      if (t.flex_time_windows_.empty()) {
+        resolve_bike_stop_rules(t);
+      } else {
+        t.stop_bikes_allowed_.clear();
       }
     }
   }
@@ -206,10 +219,19 @@ void load_timetable(loader_config const& config,
   stop_seq_t stop_seq_cache;
   std::array<bitvec, kNumRouteFlags> flags_seq_cache;
   std::array<bitvec const*, kNumRouteFlags> flags_seq_ptr_cache;
+  auto const section_flag = [](trip const& trp, route_flag const f,
+                               unsigned const section) {
+    return f == kBikesAllowed ? bike_section(trp, section) : trp.flags_[f];
+  };
   auto const apply_flag_seq = [&](route_flag const f,
                                   basic_string<gtfs_trip_idx_t> const& trips) {
-    if (trips.size() == 1U) {
-      flags_seq_ptr_cache[f] = trip_data.get(trips.front()).flags_[f]
+    auto const& front = trip_data.get(trips.front());
+    // Per-section bikes or per-stop bike rules: register_route needs one flag
+    // per section.
+    if (trips.size() == 1U &&
+        (f != kBikesAllowed || (front.bike_sections_.empty() &&
+                                front.bike_stop_rules_.empty()))) {
+      flags_seq_ptr_cache[f] = front.flags_[f]
                                    ? &kSingleTripTransportationAllowed
                                    : &kSingleTripTransportationNotAllowed;
     } else {
@@ -221,12 +243,14 @@ void load_timetable(loader_config const& config,
         flags_seq_cache[f].resize(
             static_cast<bitvec::size_type>(offset + stop_count - 1));
         for (auto j = 0U; j < stop_count - 1; ++j) {
-          flags_seq_cache[f].set(offset + j, trp.flags_[f]);
+          flags_seq_cache[f].set(offset + j, section_flag(trp, f, j));
         }
       }
       flags_seq_ptr_cache[f] = &flags_seq_cache[f];
     }
   };
+
+  std::vector<bike_stop_rule> bike_stop_rules_cache;
 
   auto const add_expanded_trip = [&](utc_trip&& s) {
     auto const* stop_seq = get_stop_seq(trip_data, s, stop_seq_cache);
@@ -242,8 +266,11 @@ void load_timetable(loader_config const& config,
     for (auto f = 0U; f < kNumRouteFlags; ++f) {
       apply_flag_seq(static_cast<route_flag>(f), s.trips_);
     }
-    auto const it = route_services.find(
-        route_key_ptr_t{clasz, stop_seq, flags_seq_ptr_cache});
+    merge_bike_stop_rules(trip_data, {s.trips_.data(), s.trips_.size()},
+                          *flags_seq_ptr_cache[kBikesAllowed],
+                          bike_stop_rules_cache);
+    auto const it = route_services.find(route_key_ptr_t{
+        clasz, stop_seq, flags_seq_ptr_cache, bike_stop_rules_cache});
     if (it != end(route_services)) {
       for (auto& r : it->second) {
         auto const idx = get_index(r, s);
@@ -258,7 +285,8 @@ void load_timetable(loader_config const& config,
       for (auto f = 0U; f != kNumRouteFlags; ++f) {
         flags[f] = *flags_seq_ptr_cache[f];
       }
-      route_services.emplace(route_key_t{clasz, *stop_seq, std::move(flags)},
+      route_services.emplace(route_key_t{clasz, *stop_seq, std::move(flags),
+                                         bike_stop_rules_cache},
                              std::vector<std::vector<utc_trip>>{{s}});
     }
   };
@@ -359,8 +387,8 @@ void load_timetable(loader_config const& config,
     auto location_routes = mutable_fws_multimap<location_idx_t, route_idx_t>{};
     for (auto const& [key, sub_routes] : route_services) {
       for (auto const& services : sub_routes) {
-        auto const route_idx =
-            tt.register_route(key.stop_seq_, {key.clasz_}, key.flags_);
+        auto const route_idx = tt.register_route(
+            key.stop_seq_, {key.clasz_}, key.flags_, key.bike_stop_rules_);
 
         for (auto const& s : key.stop_seq_) {
           auto s_routes = location_routes[stop{s}.location_idx()];

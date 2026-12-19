@@ -343,7 +343,9 @@ void reconstruct_journey_with_vias(timetable const& tt,
         }
 
         if ((kFwd && !stp.in_allowed(is_wheelchair)) ||
-            (!kFwd && !stp.out_allowed(is_wheelchair))) {
+            (!kFwd && !stp.out_allowed(is_wheelchair)) ||
+            (q.require_bike_transport_ &&
+             !stp.get_bike_stop_rule().can_start<SearchDir>())) {
           ride_through(l);
           continue;
         }
@@ -516,6 +518,9 @@ void reconstruct_journey_with_vias(timetable const& tt,
               (kFwd && (i == 0U || !stp.out_allowed(is_wheelchair))) ||
               (!kFwd && (i == location_seq.size() - 1 ||
                          !stp.in_allowed(is_wheelchair))) ||
+              (q.require_bike_transport_ &&
+               !get_bike_stop_rule(rtt->rt_bike_stop_rules_[rt_t], stop_idx)
+                    .can_finish<SearchDir>()) ||
               // Allow earlier arrivals, e.g. if path was blocked
               !is_better_or_eq(
                   fr[stop_idx].time(kFwd ? event_type::kArr : event_type::kDep),
@@ -548,7 +553,11 @@ void reconstruct_journey_with_vias(timetable const& tt,
         if (stp.location_idx() != l ||  //
             (kFwd && (i == 0U || !stp.out_allowed(is_wheelchair))) ||
             (!kFwd && (i == location_seq.size() - 1 ||
-                       !stp.in_allowed(is_wheelchair)))) {
+                       !stp.in_allowed(is_wheelchair))) ||
+            (q.require_bike_transport_ &&
+             !get_bike_stop_rule(tt.route_bike_stop_rules_[r],
+                                 static_cast<stop_idx_t>(i))
+                  .can_finish<SearchDir>())) {
           continue;
         }
 

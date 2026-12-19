@@ -16,6 +16,7 @@
 #include "utl/progress_tracker.h"
 #include "utl/verify.h"
 
+#include "nigiri/loader/gtfs/bike_stop_rules.h"
 #include "nigiri/loader/gtfs/parse_time.h"
 #include "nigiri/loader/gtfs/trip.h"
 #include "nigiri/common/cached_lookup.h"
@@ -70,9 +71,13 @@ void read_stop_times(trip_data& trips,
 
     // Google Transit ticketing extension
     utl::csv_col<std::uint8_t, UTL_NAME("ticketing_type")> ticketing_type;
+
+    // Extension (PID, IDS JMK): bike rules per stop, see bike_stop_rules.h
+    utl::csv_col<std::uint8_t, UTL_NAME("bikes_allowed")> bikes_allowed_;
   };
 
   auto line_number = 1U;
+  auto n_stop_bikes_allowed = 0U;
 
   // Parse GTFS Flex trip.
   auto const parse_flex_trip = [&](csv_stop_time const& s, trip* t,
@@ -139,6 +144,16 @@ void read_stop_times(trip_data& trips,
       add_distance(*t, *s.distance_);
     }
     t->stop_ticketing_unavailable_.push_back(s.ticketing_type.val() == 1);
+    auto const bikes_allowed = parse_stop_bikes_allowed(*s.bikes_allowed_);
+    if (bikes_allowed != stop_bikes_allowed::kTripValue) {
+      ++n_stop_bikes_allowed;
+    }
+    if (bikes_allowed != stop_bikes_allowed::kTripValue ||
+        !t->stop_bikes_allowed_.empty()) {
+      t->stop_bikes_allowed_.resize(t->seq_numbers_.size(),
+                                    stop_bikes_allowed::kTripValue);
+      t->stop_bikes_allowed_.back() = bikes_allowed;
+    }
   };
 
   auto last_trip = static_cast<trip*>(nullptr);
@@ -250,6 +265,12 @@ void read_stop_times(trip_data& trips,
 
   if (last_trip != nullptr) {
     last_trip->to_line_ = line_number;
+  }
+
+  if (n_stop_bikes_allowed != 0U) {
+    log(log_lvl::info, "loader.gtfs.stop_time",
+        "stop_times.txt: per-stop bikes_allowed on {} stop times",
+        n_stop_bikes_allowed);
   }
 }
 

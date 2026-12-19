@@ -74,6 +74,8 @@ void rewrite_routes(
       auto const per_section = utl::to_vec(tt.route_flags_per_section_[f][o]);
       tt.route_flags_per_section_[f].emplace_back(per_section);
     }
+    auto const bike_stop_rules = utl::to_vec(tt.route_bike_stop_rules_[o]);
+    tt.route_bike_stop_rules_.emplace_back(bike_stop_rules);
     if (shapes != nullptr && shapes->route_bboxes_.size() == to_idx(r)) {
       auto const bbox = shapes->route_bboxes_[o];
       auto const segments = utl::to_vec(shapes->route_segment_bboxes_[o]);

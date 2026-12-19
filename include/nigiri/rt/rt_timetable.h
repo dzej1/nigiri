@@ -453,6 +453,9 @@ struct rt_timetable {
   std::array<vecvec<rt_transport_idx_t, bool>, kNumRouteFlags>
       rt_flags_per_section_;
 
+  // RT transport -> per-stop bike rules, see timetable::route_bike_stop_rules_
+  vecvec<rt_transport_idx_t, bike_stop_rule> rt_bike_stop_rules_;
+
   // Service alerts
   alerts alerts_;
 
