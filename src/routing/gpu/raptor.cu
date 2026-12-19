@@ -113,6 +113,7 @@ struct gpu_timetable::impl {
             tt.route_flags_per_section_[kWheelchairAccessible]},
         route_reservation_not_required_sections_{
             tt.route_flags_per_section_[kReservationNotRequired]},
+        route_bike_stop_rules_{tt.route_bike_stop_rules_},
         internal_interval_days_{tt.internal_interval_days()} {
     auto const off = build_route_stop_offset(tt);
     route_stop_offset_.assign(off.begin(), off.end());
@@ -130,9 +131,10 @@ struct gpu_timetable::impl {
         .car_ = {{to_view(route_cars_allowed_)}, to_view(route_car_sections_)},
         .wheelchair_ = {{to_view(route_wheelchair_accessible_)},
                         to_view(route_wheelchair_sections_)},
-        .reservation_not_required_ = {
-            {to_view(route_reservation_not_required_)},
-            to_view(route_reservation_not_required_sections_)}};
+        .reservation_not_required_ =
+            {{to_view(route_reservation_not_required_)},
+             to_view(route_reservation_not_required_sections_)},
+        .bike_stop_rules_ = to_view(route_bike_stop_rules_)};
     filters_ctx_.resize(1);
     thrust::copy_n(&f, 1, filters_ctx_.begin());
   }
@@ -197,6 +199,7 @@ struct gpu_timetable::impl {
       route_wheelchair_sections_;
   device_vecvec<decltype(t{}.route_flags_per_section_[0])>
       route_reservation_not_required_sections_;
+  device_vecvec<decltype(t{}.route_bike_stop_rules_)> route_bike_stop_rules_;
   thrust::device_vector<device_transport_filters<route_idx_t>> filters_ctx_;
   thrust::device_vector<std::uint32_t> route_stop_offset_;
   thrust::device_vector<std::uint32_t> route_of_stop_;
@@ -288,7 +291,8 @@ struct gpu_rt_timetable::impl {
         rt_wheelchair_sections_{
             rtt.rt_flags_per_section_[kWheelchairAccessible]},
         rt_reservation_not_required_sections_{
-            rtt.rt_flags_per_section_[kReservationNotRequired]} {
+            rtt.rt_flags_per_section_[kReservationNotRequired]},
+        rt_bike_stop_rules_{rtt.rt_bike_stop_rules_} {
     has_rt_virts_ = rtt.n_rt_locations() != 0U;
     if (has_rt_virts_) {
       rt_virt_seq_ =
@@ -309,9 +313,10 @@ struct gpu_rt_timetable::impl {
                  to_view(rt_car_sections_)},
         .wheelchair_ = {{to_view(rt_transport_wheelchair_accessibility_)},
                         to_view(rt_wheelchair_sections_)},
-        .reservation_not_required_ = {
-            {to_view(rt_transport_reservation_not_required_)},
-            to_view(rt_reservation_not_required_sections_)}};
+        .reservation_not_required_ =
+            {{to_view(rt_transport_reservation_not_required_)},
+             to_view(rt_reservation_not_required_sections_)},
+        .bike_stop_rules_ = to_view(rt_bike_stop_rules_)};
     rt_filters_ctx_.resize(1);
     thrust::copy_n(&f, 1, rt_filters_ctx_.begin());
 
@@ -400,6 +405,7 @@ struct gpu_rt_timetable::impl {
       rt_wheelchair_sections_;
   device_vecvec<decltype(rtt_t{}.rt_flags_per_section_[0])>
       rt_reservation_not_required_sections_;
+  device_vecvec<decltype(rtt_t{}.rt_bike_stop_rules_)> rt_bike_stop_rules_;
   thrust::device_vector<device_transport_filters<rt_transport_idx_t>>
       rt_filters_ctx_;
 

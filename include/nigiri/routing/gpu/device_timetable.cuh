@@ -61,10 +61,25 @@ struct device_transport_filters {
     return false;
   }
 
+  // Per-stop bike rules (see timetable::route_bike_stop_rules_). Routes with
+  // rules never have the "bikes on all sections" bit, so bike queries always
+  // take the per-section path (kBikeSections in section_mask) for them.
+  __device__ __forceinline__ bike_stop_rule
+  get_bike_stop_rule(unsigned const section_mask,
+                     Key const el,
+                     stop_idx_t const stop_idx) const {
+    if ((section_mask & kBikeSections) == 0U) {
+      return bike_stop_rule{};
+    }
+    auto const rules = bike_stop_rules_[el];
+    return rules.empty() ? bike_stop_rule{} : rules[stop_idx];
+  }
+
   device_transport_filter<Key> bike_;
   device_transport_filter<Key> car_;
   device_transport_filter<Key> wheelchair_;
   device_transport_filter<Key> reservation_not_required_;
+  d_vecvec_view<vecvec<Key, bike_stop_rule>> bike_stop_rules_;
 };
 
 struct device_rt_timetable {
