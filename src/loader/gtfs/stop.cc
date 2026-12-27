@@ -93,6 +93,7 @@ struct stop {
   std::string_view platform_code_;
   std::string_view stop_code_;
   std::string_view desc_;
+  std::string_view municipality_;
   geo::latlng coord_;
   std::string_view timezone_;
   hash_set<stop*> same_name_, children_;
@@ -131,6 +132,7 @@ std::pair<stops_map_t, location_accessible_map_t> read_stops(
     utl::csv_col<utl::cstr, UTL_NAME("platform_code")> platform_code_;
     utl::csv_col<utl::cstr, UTL_NAME("stop_code")> stop_code_;
     utl::csv_col<utl::cstr, UTL_NAME("stop_desc")> stop_desc_;
+    utl::csv_col<utl::cstr, UTL_NAME("municipality")> municipality_;
     utl::csv_col<utl::cstr, UTL_NAME("stop_lat")> lat_;
     utl::csv_col<utl::cstr, UTL_NAME("stop_lon")> lon_;
     utl::csv_col<uint8_t, UTL_NAME("wheelchair_boarding")> wheelchair_boarding_;
@@ -162,6 +164,7 @@ std::pair<stops_map_t, location_accessible_map_t> read_stops(
         new_stop->platform_code_ = s.platform_code_->view();
         new_stop->stop_code_ = s.stop_code_->view();
         new_stop->desc_ = s.stop_desc_->view();
+        new_stop->municipality_ = s.municipality_->trim().view();
         new_stop->timezone_ = s.timezone_->trim().view();
 
         // we treat unknown as yes, because this data is currently not available
@@ -228,6 +231,8 @@ std::pair<stops_map_t, location_accessible_map_t> read_stops(
                              : get_tz_idx(tt, timezones, s->timezone_),
         default_transfer_time,
         timezones};
+    loc.municipality_ = i18n.get(t::kStops, f::kMunicipality,
+                                 s->municipality_, s->id_);
     if (process_location(r, loc)) {
       locations.emplace(id, s->location_ = register_location(tt, ctx, loc));
       accessible.insert({s->location_, s->wheelchair_boarding_});

@@ -129,6 +129,9 @@ struct timetable {
     vector_map<location_idx_t, translation_idx_t> platform_codes_;
     vector_map<location_idx_t, translation_idx_t> stop_codes_;
     vector_map<location_idx_t, translation_idx_t> descriptions_;
+    // The municipality a stop is in (GTFS stops.txt `municipality`, an
+    // extension outside the GTFS reference). Empty if the feed has none.
+    vector_map<location_idx_t, translation_idx_t> municipalities_;
     vecvec<location_idx_t, char> ids_;
     vector_map<location_idx_t, geo::latlng> coordinates_;
     vector_map<location_idx_t, source_idx_t> src_;

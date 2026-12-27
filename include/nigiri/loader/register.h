@@ -105,6 +105,10 @@ struct location {
   translated_str_t get_description_translations() const;
   void set_description(translated_str_t);
 
+  std::string_view get_municipality() const;
+  translated_str_t get_municipality_translations() const;
+  void set_municipality(translated_str_t);
+
   geo::latlng get_pos() const;
   void set_pos(geo::latlng);
 
@@ -120,6 +124,7 @@ struct location {
   translation_idx_t platform_code_{kEmptyTranslation};
   translation_idx_t stop_code_{kEmptyTranslation};
   translation_idx_t description_{kEmptyTranslation};
+  translation_idx_t municipality_{kEmptyTranslation};
   geo::latlng pos_{};
   location_type type_{location_type::kStation};
   location_idx_t parent_{location_idx_t::invalid()};

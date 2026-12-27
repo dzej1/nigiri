@@ -24,7 +24,7 @@ TT,Tischtennis,https://deutschebahn.com,Europe/Paris
 stop_id,stop_name,stop_desc,stop_lat,stop_lon,stop_url,location_type,parent_station,platform_code,stop_code
 A,A Berlin,i,0.0,1.0,,,,1,SC_A
 B,B Berlin,j,2.0,3.0,,,,1,SC_B
-C,C Berlin,k,4.0,5.0,,,,1,SC_C
+C,"Cottbus,C Berlin",k,4.0,5.0,,,,1,SC_C
 D,D Berlin,l,6.0,7.0,,,,1,SC_D
 
 # calendar_dates.txt
@@ -78,6 +78,9 @@ function process_location(stop)
   stop:set_transfer_time(stop:get_transfer_time() + 98)
   stop:set_platform_code(stop:get_platform_code() .. 'A')
   stop:set_stop_code(stop:get_stop_code() .. '_X')
+  if stop:get_municipality() == '' then
+    stop:set_municipality(string.match(stop:get_name(), '^([^,]+),') or '')
+  end
 
   return true
 end
@@ -165,6 +168,13 @@ TEST(gtfs, lua_test) {
             tt.get_default_translation(tt.locations_.stop_codes_[*b]));
   EXPECT_EQ("Europe/Berlin",
             get_tz_name(tt.locations_.location_timezones_[*b]));
+  EXPECT_EQ("", tt.get_default_translation(tt.locations_.municipalities_[*b]));
+
+  auto const c = tt.find(location_id{"C", source_idx_t{}});
+  ASSERT_TRUE(c.has_value());
+  EXPECT_EQ("Cottbus,C", tt.get_default_name(*c));
+  EXPECT_EQ("Cottbus",
+            tt.get_default_translation(tt.locations_.municipalities_[*c]));
 
   {  // Renamed to "ICE 123".
     auto td = transit_realtime::TripDescriptor();

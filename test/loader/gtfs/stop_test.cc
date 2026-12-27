@@ -146,3 +146,54 @@ C,,Platform C,,52.0,13.0,0,P,
   EXPECT_EQ("", platform_code("C"));
   EXPECT_EQ("", stop_code("C"));
 }
+
+TEST(gtfs, read_stations_municipality) {
+  auto tt = timetable{};
+  auto timezones = tz_map{};
+  auto i18n = translator{.tt_ = tt};
+
+  auto ctx = import_context{tt};
+  register_special_stations(tt, ctx);
+
+  // `municipality` is not in the GTFS reference (MBTA publishes it, see
+  // MobilityData/gtfs#672); it is read when present and empty otherwise.
+  constexpr auto const stops_content = std::string_view{
+      R"(stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station,municipality
+P,"Frýdek-Místek,Místek,Domov seniorů",49.68,18.35,1,,Frýdek-Místek
+A,"Frýdek-Místek,Místek,Domov seniorů",49.68,18.35,0,P, Frýdek-Místek 
+B,Bahno,49.9,15.5,0,,
+)"};
+
+  auto const [stops, _accessibility] =
+      read_stops(source_idx_t{0}, tt, ctx, i18n, timezones, stops_content, 0U);
+
+  auto const municipality = [&](std::string_view const id) {
+    return tt.get_default_translation(
+        tt.locations_.municipalities_.at(stops.at(std::string{id})));
+  };
+
+  EXPECT_EQ("Frýdek-Místek", municipality("P"));
+  EXPECT_EQ("Frýdek-Místek", municipality("A"));
+  EXPECT_EQ("", municipality("B"));
+  EXPECT_EQ(tt.locations_.names_.size(), tt.locations_.municipalities_.size());
+}
+
+TEST(gtfs, read_stations_without_municipality_column) {
+  auto tt = timetable{};
+  auto timezones = tz_map{};
+  auto i18n = translator{.tt_ = tt};
+
+  auto ctx = import_context{tt};
+  register_special_stations(tt, ctx);
+
+  constexpr auto const stops_content = std::string_view{
+      R"(stop_id,stop_name,stop_lat,stop_lon
+X,Somewhere,52.0,13.0
+)"};
+
+  auto const [stops, _accessibility] =
+      read_stops(source_idx_t{0}, tt, ctx, i18n, timezones, stops_content, 0U);
+
+  EXPECT_EQ("", tt.get_default_translation(
+                    tt.locations_.municipalities_.at(stops.at("X"))));
+}
