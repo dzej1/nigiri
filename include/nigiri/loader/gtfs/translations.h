@@ -39,6 +39,7 @@ enum f : std::uint8_t {
   kStopDesc,
   kStopURL,
   kPlatformCode,
+  kMunicipality,  // extension, see timetable::locations::municipalities_
 
   // routes.txt
   kRouteShortName,

@@ -115,6 +115,7 @@ location::location(timetable const& tt, location_idx_t const l)
       platform_code_{tt.locations_.platform_codes_[l]},
       stop_code_{tt.locations_.stop_codes_[l]},
       description_{tt.locations_.descriptions_[l]},
+      municipality_{tt.locations_.municipalities_[l]},
       pos_{tt.locations_.coordinates_[l]},
       type_{tt.locations_.types_[l]},
       parent_{tt.locations_.parents_[l]},
@@ -189,6 +190,16 @@ translated_str_t location::get_description_translations() const {
 }
 void location::set_description(translated_str_t x) {
   description_ = tt_->register_translation(x);
+}
+
+std::string_view location::get_municipality() const {
+  return tt_->get_default_translation(municipality_);
+}
+translated_str_t location::get_municipality_translations() const {
+  return tt_->get(municipality_);
+}
+void location::set_municipality(translated_str_t x) {
+  municipality_ = tt_->register_translation(x);
 }
 
 geo::latlng location::get_pos() const { return pos_; }
@@ -590,6 +601,10 @@ script_runner::script_runner(std::string const& user_script)
       "get_description_translations",
       &location::get_description_translations,  //
       "set_description", &location::set_description,  //
+      "get_municipality", &location::get_municipality,  //
+      "get_municipality_translations",
+      &location::get_municipality_translations,  //
+      "set_municipality", &location::set_municipality,  //
       "get_pos", &location::get_pos,  //
       "set_pos", &location::set_pos,  //
       "get_timezone", &location::get_timezone,  //
@@ -755,6 +770,7 @@ location_idx_t register_location(timetable& tt,
   loc.platform_codes_.push_back(l.platform_code_);
   loc.stop_codes_.push_back(l.stop_code_);
   loc.descriptions_.push_back(l.description_);
+  loc.municipalities_.push_back(l.municipality_);
   loc.coordinates_.push_back(l.pos_);
   loc.ids_.emplace_back(l.id_);
   loc.src_.push_back(l.src_);
@@ -769,6 +785,7 @@ location_idx_t register_location(timetable& tt,
   assert(loc.platform_codes_.size() == next_idx + 1);
   assert(loc.stop_codes_.size() == next_idx + 1);
   assert(loc.descriptions_.size() == next_idx + 1);
+  assert(loc.municipalities_.size() == next_idx + 1);
   assert(loc.coordinates_.size() == next_idx + 1);
   assert(loc.ids_.size() == next_idx + 1);
   assert(loc.src_.size() == next_idx + 1);

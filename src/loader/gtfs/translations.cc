@@ -99,6 +99,7 @@ std::optional<f> parse_field_name(std::string_view s) {
     case hash("stop_desc"): return f::kStopDesc;
     case hash("stop_url"): return f::kStopURL;
     case hash("platform_code"): return f::kPlatformCode;
+    case hash("municipality"): return f::kMunicipality;
     case hash("route_short_name"): return f::kRouteShortName;
     case hash("route_long_name"): return f::kRouteLongName;
     case hash("route_desc"): return f::kRouteDesc;
