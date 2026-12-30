@@ -254,6 +254,25 @@ struct rt_timetable {
         .value_or(std::string_view{});
   }
 
+  // When the real-time data last applied to the RT transport was observed,
+  // as its source says (GTFS-RT: the TripUpdate's or VehiclePosition's
+  // timestamp, else the feed header's); unset = unknown. Each applied update
+  // replaces it, like it replaces the transport's times.
+  void set_observed(rt_transport_idx_t const rt_t,
+                    std::chrono::sys_seconds const t) {
+    assert(rt_t < rt_transport_observed_.size());
+    rt_transport_observed_[rt_t] = t.time_since_epoch().count();
+  }
+
+  std::optional<std::chrono::sys_seconds> get_observed(
+      rt_transport_idx_t const rt_t) const {
+    assert(rt_t < rt_transport_observed_.size());
+    auto const t = rt_transport_observed_[rt_t];
+    return t == 0 ? std::nullopt
+                  : std::optional{
+                        std::chrono::sys_seconds{std::chrono::seconds{t}}};
+  }
+
   void set_track(rt_transport_idx_t, stop_idx_t, event_type, std::string_view);
   std::optional<std::string_view> get_track(rt_transport_idx_t,
                                             stop_idx_t,
@@ -511,6 +530,10 @@ struct rt_timetable {
   vector_map<rt_transport_idx_t, vehicle_label_idx_t>
       rt_transport_vehicle_label_;
   string_store<vehicle_label_idx_t> vehicle_labels_;
+
+  // RT transport -> when its real-time data was observed, Unix seconds (0 if
+  // unknown), see set_observed
+  vector_map<rt_transport_idx_t, std::int64_t> rt_transport_observed_;
 
   // RT trip index -> display name (empty if not changed)
   vecvec<rt_transport_idx_t, char> rt_transport_trip_short_names_;

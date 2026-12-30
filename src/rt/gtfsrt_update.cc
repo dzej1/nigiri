@@ -101,6 +101,7 @@ std::ostream& operator<<(std::ostream& out, statistics const& s) {
                     s.unsupported_schedule_relationship_, true);
   print_if_no_empty("vehicle_amenities_parsed", s.vehicle_amenities_parsed_,
                     true);
+  print_if_no_empty("stale", s.stale_, true);
   print_if_no_empty("vehicle_amenities_parse_error",
                     s.vehicle_amenities_parse_error_, true);
 
@@ -612,6 +613,15 @@ void handle_vehicle_position(timetable const& tt,
     auto const& vp = entity.vehicle();
     auto const& td = vp.trip();
 
+    auto const observed =
+        vp.has_timestamp()
+            ? std::chrono::sys_seconds{std::chrono::seconds{vp.timestamp()}}
+            : std::chrono::sys_seconds{message_time};
+    if (opt.max_age_.count() > 0 && observed + opt.max_age_ < message_time) {
+      ++stats.stale_;
+      return;
+    }
+
     auto [r, trip_idx] = gtfsrt_resolve_run(today, tt, &rtt, src, td,
                                             std::string_view{td.trip_id()});
 
@@ -715,6 +725,7 @@ void handle_vehicle_position(timetable const& tt,
       }
       break;
     }
+    rtt.set_observed(r.rt_, observed);
     ++stats.total_entities_success_;
   } catch (std::exception const& e) {
     ++stats.total_entities_fail_;
@@ -863,6 +874,14 @@ statistics gtfsrt_update_msg(timetable const& tt,
               : std::string_view{};
 
       auto const& tu = entity.trip_update();
+      auto const observed =
+          tu.has_timestamp()
+              ? std::chrono::sys_seconds{std::chrono::seconds{tu.timestamp()}}
+              : std::chrono::sys_seconds{message_time};
+      if (opt.max_age_.count() > 0 && observed + opt.max_age_ < message_time) {
+        ++stats.stale_;
+        continue;
+      }
       // Vehicle data applies whenever the run has an RT transport, also if
       // the update itself fails or the trip is canceled.
       auto const apply_vehicle = [&](run const& r) {
@@ -880,6 +899,7 @@ statistics gtfsrt_update_msg(timetable const& tt,
         }
         apply_vehicle(r);
         if (success) {
+          rtt.set_observed(r.rt_, observed);
           ++stats.total_entities_success_;
         } else {
           ++stats.total_entities_fail_;
@@ -895,6 +915,9 @@ statistics gtfsrt_update_msg(timetable const& tt,
         if (sr == gtfsrt::TripDescriptor_ScheduleRelationship_CANCELED) {
           rtt.cancel_run(r);
           apply_vehicle(r);
+          if (r.is_rt()) {
+            rtt.set_observed(r.rt_, observed);
+          }
           ++stats.total_entities_success_;
         } else if (!added) {
           apply_update(trip, r);

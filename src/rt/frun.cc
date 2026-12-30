@@ -852,6 +852,10 @@ std::string_view frun::get_vehicle_label() const {
                                       : std::string_view{};
 }
 
+std::optional<std::chrono::sys_seconds> frun::get_observed() const {
+  return (rtt_ != nullptr && is_rt()) ? rtt_->get_observed(rt_) : std::nullopt;
+}
+
 bool frun::is_cancelled() const {
   if (rtt_ == nullptr) {
     return false;
