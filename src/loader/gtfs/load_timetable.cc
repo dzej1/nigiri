@@ -25,6 +25,7 @@
 #include "nigiri/loader/gtfs/flex.h"
 #include "nigiri/loader/gtfs/local_to_utc.h"
 #include "nigiri/loader/gtfs/noon_offsets.h"
+#include "nigiri/loader/gtfs/pathways.h"
 #include "nigiri/loader/gtfs/route.h"
 #include "nigiri/loader/gtfs/route_key.h"
 #include "nigiri/loader/gtfs/seated.h"
@@ -94,6 +95,10 @@ void load_timetable(loader_config const& config,
       src, tt, ctx, i18n, timezones, load(kStopFile).data(),
       config.link_stop_distance_, config.default_transfer_time_, user_script);
   add_stop_groups(tt, ctx, load(kStopGroupElementsFile).data(), stops);
+  if (config.pathways_) {
+    read_pathways(tt, ctx, stops, load(kStopFile).data(),
+                  load(kPathwaysFile).data(), load(kLevelsFile).data());
+  }
   auto const routes =
       read_routes(src, tt, ctx, i18n, timezones, agencies,
                   load(kRoutesFile).data(), config.default_tz_, user_script);

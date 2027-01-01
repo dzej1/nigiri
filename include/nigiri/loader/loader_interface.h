@@ -18,6 +18,9 @@ struct loader_config {
   unsigned link_stop_distance_{100U};
   duration_t default_transfer_time_{2};
   bool adjust_footpaths_{false};
+  // GTFS pathways.txt: entrance access (station_access_) and walks between
+  // platforms of a station (instead of the generated footpaths).
+  bool pathways_{false};
   std::string default_tz_{};
   std::array<bool, kNumClasses> bikes_allowed_default_{};
   std::array<bool, kNumClasses> cars_allowed_default_{};

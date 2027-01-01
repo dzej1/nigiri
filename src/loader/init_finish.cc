@@ -225,6 +225,7 @@ void finalize(timetable& tt,
     tt.flex_area_transports_ =
         cista::raw::make_vecvec(ctx.flex_area_transports_);
     tt.location_areas_ = make_sparse_vecvec(ctx.location_areas_);
+    tt.locations_.station_access_ = make_sparse_vecvec(ctx.station_access_);
     tt.location_ticketing_identifier_ =
         make_sparse_vecvec(ctx.location_ticketing_identifier_);
     tt.trip_ticketing_identifier_ =
@@ -237,6 +238,7 @@ void finalize(timetable& tt,
     ctx.location_group_transports_ = {};
     ctx.flex_area_transports_ = {};
     ctx.location_areas_ = {};
+    ctx.station_access_ = {};
     ctx.location_ticketing_identifier_ = {};
     ctx.trip_ticketing_identifier_ = {};
   }

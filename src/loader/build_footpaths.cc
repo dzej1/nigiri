@@ -7,6 +7,7 @@
 
 #include "geo/latlng.h"
 
+#include "utl/helpers/algorithm.h"
 #include "utl/parallel_for.h"
 
 #include "nigiri/loader/apply_transfer_rules.h"
@@ -121,6 +122,21 @@ void add_transitive_walks(timetable const& tt,
   }
 }
 
+static void add_pathway_walks(import_context& ctx,
+                              mutable_fws_multimap<location_idx_t, footpath>& walks) {
+  for (auto const& w : ctx.pathway_walks_) {
+    auto bucket = walks[w.from_];
+    auto const it = utl::find_if(
+        bucket, [&](footpath const& fp) { return fp.target() == w.to_; });
+    if (it == end(bucket)) {
+      bucket.push_back(footpath{w.to_, w.duration_});
+    } else {
+      *it = footpath{w.to_, w.duration_};
+    }
+  }
+  ctx.pathway_walks_ = {};
+}
+
 void build_footpaths(timetable& tt,
                      import_context& ctx,
                      finalize_options const& opt,
@@ -143,6 +159,9 @@ void build_footpaths(timetable& tt,
   if (opt.compute_walks_) {
     opt.compute_walks_(tt, walks);
   }
+
+  // GTFS pathways between platforms replace beelines / routed walks.
+  add_pathway_walks(ctx, walks);
 
   // Then transfer times.
   for (auto l = location_idx_t{0U}; l != tt.n_locations(); ++l) {

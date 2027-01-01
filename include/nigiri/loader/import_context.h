@@ -57,6 +57,15 @@ struct import_context {
       section_directions_;
 
   hash_map<bitfield, bitfield_idx_t> bitfields_;
+
+  // GTFS pathways: entrance access per platform (-> station_access_) and
+  // platform to platform walks (override the generated footpaths).
+  paged_vecvec<location_idx_t, station_access> station_access_;
+  struct pathway_walk {
+    location_idx_t from_, to_;
+    duration_t duration_;
+  };
+  vector<pathway_walk> pathway_walks_;
 };
 
 bitfield_idx_t register_bitfield(timetable&, import_context&, bitfield const&);

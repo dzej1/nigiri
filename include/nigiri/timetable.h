@@ -14,6 +14,7 @@
 #include "nigiri/common/dedup_vecvec.h"
 #include "nigiri/common/interval.h"
 #include "nigiri/common/sparse_vecvec.h"
+#include "nigiri/station_access.h"
 #include "nigiri/event_times.h"
 #include "nigiri/fares.h"
 #include "nigiri/footpath.h"
@@ -105,6 +106,17 @@ struct timetable {
       for_each_virt(a, from);
     }
 
+    // Entrances of the station reachable through GTFS pathways (empty if
+    // none or pathways were not loaded).
+    std::span<station_access const> get_station_access(
+        location_idx_t const l) const {
+      if (to_idx(l) >= station_access_.size()) {
+        return {};
+      }
+      auto const x = station_access_[l];
+      return {x.begin(), x.end()};
+    }
+
     location_idx_t get_root_idx(location_idx_t const idx) const {
       auto l = idx;
       auto i = 0;
@@ -147,6 +159,7 @@ struct timetable {
     std::uint32_t max_importance_{0U};
     rtree<location_idx_t> rtree_;
     bitvec_map<location_idx_t> ticketing_unavailable_;
+    sparse_vecvec<location_idx_t, station_access> station_access_;
 
     mutable_fws_multimap<location_idx_t, preferred_transfer>
         preferred_transfers_;
