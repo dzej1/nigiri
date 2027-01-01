@@ -104,6 +104,7 @@ rt_transport_idx_t rt_timetable::add_rt_transport(
   rt_transport_line_.add_back_sized(0U);
   rt_transport_vehicle_amenities_.emplace_back();
   rt_transport_vehicle_label_.emplace_back(vehicle_label_idx_t::invalid());
+  rt_transport_observed_.emplace_back(0);
   rt_transport_is_cancelled_.resize(rt_transport_is_cancelled_.size() + 1U);
   for (auto i = 0U; i < kNumRouteFlags; ++i) {
     rt_transport_flags_[i].resize(rt_transport_flags_[i].size() + 2U);
@@ -175,6 +176,7 @@ rt_transport_idx_t rt_timetable::add_rt_transport(
   assert(rt_transport_line_.size() == rt_t_idx + 1U);
   assert(rt_transport_vehicle_amenities_.size() == rt_t_idx + 1U);
   assert(rt_transport_vehicle_label_.size() == rt_t_idx + 1U);
+  assert(rt_transport_observed_.size() == rt_t_idx + 1U);
   assert(rt_flags_per_section_[kBikesAllowed].size() == rt_t_idx + 1U);
   assert(rt_flags_per_section_[kCarsAllowed].size() == rt_t_idx + 1U);
   assert(rt_flags_per_section_[kWheelchairAccessible].size() == rt_t_idx + 1U);

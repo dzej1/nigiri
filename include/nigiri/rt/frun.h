@@ -192,6 +192,9 @@ struct frun : public run {
   // Real-time vehicle data; unknown / empty without real-time data.
   vehicle_amenities get_vehicle_amenities() const;
   std::string_view get_vehicle_label() const;
+  // When the real-time data of the run was observed (rt_timetable::
+  // set_observed), nullopt without real-time data or if unknown.
+  std::optional<std::chrono::sys_seconds> get_observed() const;
 
   void for_each_trip(
       std::function<void(trip_idx_t const, interval<stop_idx_t> const)> const&)

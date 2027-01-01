@@ -51,6 +51,7 @@ struct statistics {
   int unsupported_schedule_relationship_{0};
   int vehicle_amenities_parsed_{0};
   int vehicle_amenities_parse_error_{0};
+  int stale_{0};  // entities older than gtfsrt_options::max_age_, skipped
   date::sys_seconds feed_timestamp_{};
 };
 
@@ -67,6 +68,12 @@ struct gtfsrt_options {
   bool apply_wheelchair_accessible_{true};
 
   vehicle_amenities_fn parse_vehicle_amenities_{};
+
+  // Skip TripUpdates and VehiclePositions whose timestamp is more than this
+  // before the feed header's (a vehicle the feed still lists long after it
+  // last reported). Zero: no limit. Entities without a timestamp count as
+  // observed at the header's time.
+  std::chrono::seconds max_age_{0};
 };
 
 statistics gtfsrt_update_msg(timetable const&,
